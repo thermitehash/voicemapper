@@ -44,6 +44,12 @@ Guiding principle: whatever helps the user accomplish their voice goal safely.
 - **Audience priority:** trans women first, because voice training is their main route and they have the most research. Every goal stays fully supported.
 - **Accuracy:** S18 found and fixed higher voices reading too dark. The real-voice results are in `docs/ACCURACY.md`.
 
+## 8. Exercise example recordings and Acknowledgements (Dec 2026)
+- **Example audio:** 2 or 3 volunteers record a short demonstration of every exercise step, so learners can hear it before trying. Voices are spread across pitch and resonance (Voice A lower and darker, B middle, C higher and brighter, on the app's own scales) and are never labelled by gender. Clips are used only as in-app examples: never for norms, research, measurement or AI. Contributor packet (consent, recording guide, script): the shared doc "VoiceMapper Voice Sample Contributor Packet".
+- **Files:** WAV 48 kHz, 24-bit, mono, named `VM_<voice>_<exercise>_<step>_<take>.wav`. Exercise codes match `Exercise.id`. Contributor names never appear in files.
+- **Acknowledgements (Settings):** a new Settings section listing "Example voices: …" with each contributor's chosen credit (anonymous, first name or nickname, or full name). No gender, pronouns or identity unless the contributor asks for it. A changed credit choice takes effect in the next update. Same section on Android.
+- **Withdrawal:** if a contributor withdraws, remove their clips and credit in an update within 30 days.
+
 ## Risks
 - Formants noisy at high F0 → vowel-guided exercises, median smoothing, confidence gates.
 - Norms vary by person and language → present as typical ranges, not rules.
