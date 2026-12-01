@@ -44,6 +44,13 @@ Guiding principle: whatever helps the user accomplish their voice goal safely.
 - **Audience priority:** trans women first, because voice training is their main route and they have the most research. Every goal stays fully supported.
 - **Accuracy:** S18 found and fixed higher voices reading too dark. The real-voice results are in `docs/ACCURACY.md`.
 
+## 8. Acknowledgements (planned, Dec 2026)
+- **Why:** volunteers are recording audio examples of each exercise (Voice A/B/C areas, at different pitches and resonances). Their consent form promises a credit in the app.
+- **Where:** Settings ▸ Acknowledgements, below Research sources, on iOS and Android.
+- **What it shows:** each contributor's credit exactly as they chose on the consent form (name, initials or "Anonymous contributor"), what they recorded, and a thank-you line. Never their voice area described by gender, and no contact details.
+- **Rules:** a contributor who withdraws is removed in the next build. Credits are bundled text, so the app stays fully local. Lists stay alphabetical.
+- **Not started.** Build it alongside the in-app audio examples.
+
 ## Risks
 - Formants noisy at high F0 → vowel-guided exercises, median smoothing, confidence gates.
 - Norms vary by person and language → present as typical ranges, not rules.
