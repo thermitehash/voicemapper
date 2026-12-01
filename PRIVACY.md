@@ -1,6 +1,6 @@
 # VoiceMapper privacy policy
 
-_Last updated: 22 November 2026_
+_Last updated: 1 December 2026_
 
 VoiceMapper is a voice-training app. It is fully local: **nothing you do in the app leaves your device.**
 
@@ -24,6 +24,24 @@ This data is excluded from cloud backups and device-to-device transfer.
 ## Your control
 - **Export:** Settings ▸ Export saves your data as a file to a place you choose.
 - **Delete:** Settings ▸ Delete all data erases everything. Uninstalling the app also deletes it.
+
+## Example voice recordings (volunteer contributors)
+This section covers the 2 or 3 volunteers who record example audio of the exercises. It does not apply to people using the app: the app never records you.
+
+It is written to meet the Illinois Biometric Information Privacy Act (740 ILCS 14). We don't intend to collect biometric identifiers, but a voice recording could count as containing a "voiceprint", so we follow the Act anyway.
+
+- **What we collect:** audio recordings that each contributor makes of their own voice and sends to us, plus their signed consent form.
+- **Only purpose:** played inside VoiceMapper (and its store listing preview) as examples of how each exercise sounds. We never create or use voiceprints or other biometric templates. We never use the recordings to identify anyone, for research, norms or measurement, or to train AI or make a synthetic or cloned voice.
+- **Consent first:** nothing is recorded or used until the contributor has been told all of this in writing and has signed a written release.
+- **No sale or sharing:** we don't sell, lease or trade the recordings or profit from them as recordings. They are not shared with anyone except as packaged inside the app, which app stores deliver to users.
+- **Storage:** in a private, encrypted cloud folder that only the developer can open, never in a public link. Consent forms are stored separately from the audio.
+- **Retention and destruction:** we delete every copy we control (originals, edits, backups and uploads) at the earliest of these:
+  1. 30 days after the recordings stop being used in the app;
+  2. 30 days after the contributor withdraws consent;
+  3. 3 years after the contributor's last interaction with us, unless they renew their consent before then.
+
+  When a recording is deleted, an app update removing it follows within the same 30 days. Copies inside earlier app versions already on people's phones can't be recalled; they go when those users update or delete the app.
+- **Withdrawal:** a contributor can withdraw at any time, for any reason, by contacting the developer at the address on their consent form.
 
 ## Health note
 VoiceMapper gives estimates to support practice. It is not a medical device and does not diagnose. If you have pain, lasting hoarseness or lose your voice, see a speech-language pathologist.
