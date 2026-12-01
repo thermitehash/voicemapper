@@ -40,6 +40,8 @@ It is written to meet the Illinois Biometric Information Privacy Act (740 ILCS 1
   2. 30 days after the contributor withdraws consent;
   3. 3 years after the contributor's last interaction with us, unless they renew their consent before then.
 
+  Every 2 years we email each contributor to ask whether they're still happy for us to use their recordings. A written yes renews consent and restarts the 3-year clock. No reply is treated as a withdrawal once the 3 years are up.
+
   When a recording is deleted, an app update removing it follows within the same 30 days. Copies inside earlier app versions already on people's phones can't be recalled; they go when those users update or delete the app.
 - **Withdrawal:** a contributor can withdraw at any time, for any reason, by contacting the developer at the address on their consent form.
 
