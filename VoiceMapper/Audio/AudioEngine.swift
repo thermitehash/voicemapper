@@ -43,7 +43,12 @@ final class AudioEngine {
     static let noisyFloor = -48.0
     /// ... and the voice should be at least this far above the room.
     static let minimumVoiceMargin = 18.0
+    /// Wired headphones, or a Bluetooth/USB output the user has said is
+    /// headphones. Hear-yourself needs this, to prevent speaker feedback.
     private(set) var headphonesConnected = false
+    /// Name of a Bluetooth or USB output that could be headphones or a
+    /// speaker: iOS can't tell which, so the user confirms it once (per device).
+    private(set) var unconfirmedOutputName: String?
     private(set) var microphones: [Microphone] = []
     private(set) var activeMicrophoneName: String?
     /// Name of the current output, e.g. "AirPods Pro" or "Headphones".
@@ -116,6 +121,8 @@ final class AudioEngine {
     /// The mic whose voice level the slider currently edits.
     private var voiceLevelMic: String?
     private var voiceLevels: [String: Float]
+    /// UIDs of Bluetooth/USB outputs the user confirmed are headphones.
+    private var confirmedHeadphones: Set<String>
     /// The outputs last seen, to notice output changes for the banner.
     private var outputUIDs: [String] = []
     private var volumeObservation: NSKeyValueObservation?
@@ -127,11 +134,13 @@ final class AudioEngine {
         static let voiceLevels = "hearYourself.voiceLevels"
         static let delayMs = "hearYourself.delayMs"
         static let microphone = "audio.microphoneID"
+        static let confirmedHeadphones = "hearYourself.confirmedHeadphones"
     }
 
     init() {
         let defaults = UserDefaults.standard
         voiceLevels = defaults.dictionary(forKey: Keys.voiceLevels) as? [String: Float] ?? [:]
+        confirmedHeadphones = Set(defaults.stringArray(forKey: Keys.confirmedHeadphones) ?? [])
         voiceLevel = Self.defaultVoiceLevel
         systemVolume = session.outputVolume
         delayMs = defaults.object(forKey: Keys.delayMs) as? Double ?? 0
@@ -165,7 +174,8 @@ final class AudioEngine {
         guard await ensureRunning() else { return }
         guard headphonesConnected else {
             stopIfIdle()
-            lastError = "Connect headphones to hear yourself."
+            lastError = unconfirmedOutputName.map { "Confirm that \($0) is headphones first, in Hear yourself." }
+                ?? "Connect headphones to hear yourself."
             return
         }
         bluetoothBannerDismissed = false
@@ -396,7 +406,11 @@ final class AudioEngine {
     private func refreshRoute() {
         loadVoiceLevel()
         let route = session.currentRoute
-        headphonesConnected = Self.outputIsHeadphones(route)
+        let wired = route.outputs.contains { $0.portType == .headphones }
+        let ambiguous = route.outputs.filter { Self.maybeHeadphonePorts.contains($0.portType) }
+        let confirmed = ambiguous.contains { confirmedHeadphones.contains($0.uid) }
+        headphonesConnected = wired || confirmed
+        unconfirmedOutputName = headphonesConnected ? nil : ambiguous.first?.portName
         systemVolume = session.outputVolume
         activeMicrophoneName = route.inputs.first?.portName
         let outputs = route.outputs.map(\.uid)
@@ -411,11 +425,23 @@ final class AudioEngine {
         }
     }
 
+    /// The user says the current Bluetooth/USB output is headphones, not a
+    /// speaker. Remembered for that device.
+    func confirmHeadphones() {
+        let ambiguous = session.currentRoute.outputs.filter { Self.maybeHeadphonePorts.contains($0.portType) }
+        guard !ambiguous.isEmpty else { return }
+        confirmedHeadphones.formUnion(ambiguous.map(\.uid))
+        UserDefaults.standard.set(Array(confirmedHeadphones), forKey: Keys.confirmedHeadphones)
+        refreshRoute()
+    }
+
     // MARK: - Permission
 
     /// Settings ▸ Delete all data: back to the default hear-yourself settings.
     func resetPreferences() {
         voiceLevels = [:]
+        confirmedHeadphones = []
+        refreshRoute()
         voiceLevel = Self.defaultVoiceLevel
         delayMs = 0
         if selectedMicrophoneID != nil { selectedMicrophoneID = nil }
@@ -496,13 +522,12 @@ final class AudioEngine {
 
     private static let bluetoothPorts: Set<AVAudioSession.Port> = [.bluetoothHFP, .bluetoothLE, .bluetoothA2DP]
 
-    private static func outputIsHeadphones(_ route: AVAudioSessionRouteDescription) -> Bool {
-        // USB audio is included because USB-C wired headphones report as it.
-        let headphonePorts: Set<AVAudioSession.Port> = [
-            .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .usbAudio,
-        ]
-        return route.outputs.contains { headphonePorts.contains($0.portType) }
-    }
+    /// Outputs that may be headphones or may be a speaker (Bluetooth speakers,
+    /// car stereos, USB interfaces). USB is here because USB-C wired headphones
+    /// report as USB audio. Only `.headphones` (wired) is always head-worn.
+    private static let maybeHeadphonePorts: Set<AVAudioSession.Port> = [
+        .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .usbAudio,
+    ]
 }
 
 enum AudioEngineError: LocalizedError {

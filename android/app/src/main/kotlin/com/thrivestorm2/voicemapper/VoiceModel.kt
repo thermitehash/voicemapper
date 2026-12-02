@@ -3,6 +3,7 @@ package com.thrivestorm2.voicemapper
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -55,6 +56,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     // Compose-visible copies of the strain guard's state, refreshed every tick.
     var health by mutableStateOf(StrainGuard.Health.UNKNOWN); private set
     var alert by mutableStateOf<StrainGuard.Alert?>(null); private set
+    var strainSignals by mutableIntStateOf(0); private set
     var restUntil by mutableStateOf<Instant?>(null); private set
     var todaySeconds by mutableDoubleStateOf(0.0); private set
     /** Just-saved session with a lot of background noise, awaiting Keep/Delete. */
@@ -142,7 +144,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     private fun begin() {
         start = Instant.now()
         val baseline = store.data.baseline
-        guard.beginSession(practicedToday(), baseline?.quality, baseline?.let { it.medianHz * 2 })
+        guard.beginSession(practicedToday(), baseline?.quality, StrainGuard.comfortableTop(baseline?.medianHz, prefs.goal))
     }
 
     /** Capture seconds in sessions saved since midnight. */
@@ -198,6 +200,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     private fun syncGuard() {
         health = guard.health
         alert = guard.alert
+        strainSignals = guard.strainSignals
         restUntil = guard.restUntil?.takeIf { it.isAfter(Instant.now()) }
         todaySeconds = guard.todaySeconds
     }

@@ -80,10 +80,13 @@ fun BaselineScreen(model: VoiceModel, requestMic: (() -> Unit) -> Unit, onDone: 
         recording = false
         model.setListening(false)
         val med = Stats.median(hz)
-        if (hz.size * 5 < 50 || med == null) { // need ≥ 10 s voiced
+        if (hz.size * 0.2 < 10.0 || med == null) { // need ≥ 10 s voiced
             result = "Not enough voice heard. Try again, a little closer to the mic."
         } else {
-            model.store.setBaseline(Baseline(Instant.now(), med, Stats.median(scores), QualitySummary.of(qualities)))
+            // Under 10 s of clean voice (a noisy room) gives no strain reference,
+            // so StrainGuard falls back to the session's own first minute (iOS BaselineView).
+            val quality = if (qualities.size * 0.2 >= 10.0) QualitySummary.of(qualities) else null
+            model.store.setBaseline(Baseline(Instant.now(), med, Stats.median(scores), quality))
             result = "Saved: median ${Note.fromFrequency(med).name} (${swiftRound(med)} Hz)"
         }
     }

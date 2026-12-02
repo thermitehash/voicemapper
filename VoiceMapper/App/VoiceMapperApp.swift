@@ -54,12 +54,15 @@ private struct AppRoot: View {
             } else {
                 OnboardingView()
             }
-            if lock.isLocked {
+            if covered {
                 LockScreen().transition(.opacity)
             }
         }
         .animation(.default, value: onboarded)
-        .animation(.default, value: lock.isLocked)
+        // The cover appears at once (no fade), so the app-switcher snapshot,
+        // taken as the app leaves the foreground, can't catch it half drawn.
+        // It fades only on the way out.
+        .animation(covered ? nil : .default, value: covered)
         .onChange(of: lock.isLocked) { _, locked in
             if locked {
                 Task {
@@ -69,7 +72,13 @@ private struct AppRoot: View {
             }
         }
         .task(id: scenePhase) {
-            if scenePhase == .active { await lock.unlock() }
+            if scenePhase == .active { await lock.unlockOnActivation() }
         }
+    }
+
+    /// Locked, or the lock is on and the app is inactive (app switcher,
+    /// Control Centre) or in the background.
+    private var covered: Bool {
+        lock.isLocked || (lock.isEnabled && scenePhase != .active)
     }
 }

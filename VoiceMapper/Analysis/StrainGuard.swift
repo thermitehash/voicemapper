@@ -36,6 +36,9 @@ final class StrainGuard {
     static let cooldown: TimeInterval = 5 * 60
     /// "5 more minutes" on the cap alert.
     static let capExtension = 5
+    /// How far above the top of the pitch goal the sustained-high limit sits,
+    /// in semitones, when the goal reaches past an octave above the baseline.
+    static let goalHeadroom = 2
 
     // Each rule looks back over a wall-clock window and needs a minimum of
     // voiced time inside it (speech is only ~50% voiced).
@@ -55,6 +58,10 @@ final class StrainGuard {
     private(set) var restUntil: Date?
     /// Practice (capture) time today, including the open session.
     private(set) var todaySeconds = 0.0
+    /// Counts every tick on which a strain rule fired, including ticks when no
+    /// alert could show (cooldown, or an alert already up). An exercise
+    /// compares it before and after, so a pass means no strain was seen.
+    private(set) var strainSignals = 0
 
     var capMinutes: Int {
         let v = UserDefaults.standard.integer(forKey: Self.capKey)
@@ -79,8 +86,19 @@ final class StrainGuard {
     private var extraMinutes = 0
     private var day = Calendar.current.startOfDay(for: .now)
 
+    /// Top of the comfortable range for the sustained-high rule: an octave
+    /// above the baseline median, or `goalHeadroom` semitones above the top of
+    /// the pitch goal when that is higher, so practising at the goal isn't
+    /// flagged. Applies the same way to any goal. Nil without a baseline.
+    static func comfortableTop(baselineHz: Double?, goal: GoalRange?) -> Double? {
+        guard let baselineHz else { return nil }
+        let octave = baselineHz * 2
+        guard let goal else { return octave }
+        return max(octave, Note(midi: goal.high + goalHeadroom).frequency)
+    }
+
     /// Called when capture starts. `topHz` is the top of the comfortable range
-    /// (an octave above the baseline median), nil without a baseline.
+    /// (`comfortableTop`), nil without a baseline.
     func beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?) {
         rollDay()
         todaySeconds = priorToday
@@ -127,15 +145,16 @@ final class StrainGuard {
         health = noisy ? .noisy
             : reasons.map { $0.count >= 2 ? .strain : $0.isEmpty ? .steady : .watch } ?? .learning
 
-        guard alertsEnabled, alert == nil, now >= (cooldownUntil ?? .distantPast) else { return }
+        guard alertsEnabled else { return }
         var triggers = (reasons?.count ?? 0) >= 2 ? reasons! : []
         if sustainedHigh(tick: tick) { triggers.append("a long stretch at the top of your range") }
         if sustainedLoud(tick: tick) { triggers.append("speaking loudly for a while") }
-        if !triggers.isEmpty {
-            alert = .strain(reasons: triggers)
-            cooldownUntil = now.addingTimeInterval(Self.cooldown)
-            samples = []
-        }
+        guard !triggers.isEmpty else { return }
+        strainSignals += 1
+        guard alert == nil, now >= (cooldownUntil ?? .distantPast) else { return }
+        alert = .strain(reasons: triggers)
+        cooldownUntil = now.addingTimeInterval(Self.cooldown)
+        samples = []
     }
 
     // MARK: - Actions
@@ -148,8 +167,13 @@ final class StrainGuard {
 
     func endRest() { restUntil = nil }
 
+    /// "5 more minutes" on the cap alert gives 5 minutes from now, even if
+    /// practice has run on past the cap while the alert was showing.
     func dismiss() {
-        if case .dailyCap = alert { extraMinutes += Self.capExtension }
+        if case .dailyCap = alert {
+            let usedPastCap = Int((todaySeconds / 60).rounded(.up)) - capMinutes
+            extraMinutes = max(extraMinutes, usedPastCap) + Self.capExtension
+        }
         alert = nil
     }
 

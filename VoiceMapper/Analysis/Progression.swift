@@ -271,7 +271,7 @@ enum Progression {
     /// Days in this stage with a session that spent 2+ minutes inside the resonance band.
     private static func resonanceDays(_ i: Input, band: ResonanceGoal) -> Int {
         let days = i.sessions.filter { within(i, $0.start) }.filter { session in
-            session.cells.filter { inBand($0.resonanceBin, band) }.reduce(0) { $0 + $1.seconds } >= resonanceSecondsPerDay
+            session.cells.reduce(0) { $0 + $1.seconds * bandShare($1.resonanceBin, band) } >= resonanceSecondsPerDay
         }
         return Set(days.map { i.calendar.startOfDay(for: $0.start) }).count
     }
@@ -286,16 +286,20 @@ enum Progression {
             for cell in s.cells {
                 total += cell.seconds
                 let pitchOK = i.goal?.contains(midi: cell.pitchMidi) ?? true
-                let resOK = i.resonanceGoal.map { inBand(cell.resonanceBin, $0) } ?? true
-                if pitchOK && resOK { inside += cell.seconds }
+                let resShare = i.resonanceGoal.map { bandShare(cell.resonanceBin, $0) } ?? 1
+                if pitchOK { inside += cell.seconds * resShare }
             }
         }
         return total >= zoneMinimumSeconds ? inside / total : nil
     }
 
-    private static func inBand(_ bin: Int, _ band: ResonanceGoal) -> Bool {
-        let centre = (Double(bin) + 0.5) * GridCellCount.resonanceBinWidth
-        return centre >= band.low && centre <= band.high
+    /// Share (0–1) of a resonance bin that lies inside the band. Time in a bin
+    /// is assumed spread evenly across it, so a band narrower than one bin
+    /// (ResonanceGoal allows 4 points; bins are 5) still collects its part.
+    private static func bandShare(_ bin: Int, _ band: ResonanceGoal) -> Double {
+        let width = GridCellCount.resonanceBinWidth
+        let low = Double(bin) * width
+        return max(0, min(low + width, band.high) - max(low, band.low)) / width
     }
 
     // MARK: - History markers

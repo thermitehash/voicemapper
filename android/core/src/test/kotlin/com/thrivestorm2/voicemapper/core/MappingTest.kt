@@ -213,6 +213,27 @@ class MappingTest {
             g.rest(start)
             val (second, _) = feed(g, 200.0, start.plusMillis(((t + 1) * 1000).toLong()), q = quality(hnr = 12.0, cpp = 12.0, jitter = 2.0))
             c.expect(second == null, "no second strain alert inside the 5-minute cooldown")
+            val before = g.strainSignals
+            feed(g, 30.0, start.plusMillis(((t + 210) * 1000).toLong()), q = quality(hnr = 12.0, cpp = 12.0, jitter = 2.0))
+            c.expect(g.strainSignals > before, "strain inside the cooldown still counts as a strain signal (#37)")
+        }
+        run {
+            val g = guard(); g.beginSession(0.0, baseline, 300.0, start)
+            val before = g.strainSignals
+            feed(g, 120.0, start, q = quality())
+            c.expect(g.strainSignals == before, "steady voice → no strain signals")
+        }
+
+        c.group("StrainGuard sustained-high limit follows the goal (#37)")
+        c.expect(StrainGuard.comfortableTop(null, GoalRange.of(55, 60)) == null, "no baseline → no limit")
+        c.near(StrainGuard.comfortableTop(110.0, null), 220.0, 1e-9, "no goal → an octave above the baseline")
+        c.near(StrainGuard.comfortableTop(110.0, GoalRange.of(55, 62)), Note(64).frequency, 1e-9,
+            "goal above the octave → limit 2 semitones over the goal top")
+        c.near(StrainGuard.comfortableTop(200.0, GoalRange.of(45, 52)), 400.0, 1e-9, "goal below the octave → octave limit unchanged")
+        run {
+            val g = guard(); g.beginSession(0.0, baseline, StrainGuard.comfortableTop(110.0, GoalRange.of(55, 62)), start)
+            val (alert, _) = feed(g, 90.0, start, pitch = 270.0, q = quality())
+            c.expect(alert == null, "a minute and a half inside the goal (270 Hz) → no sustained-high alert, got $alert")
         }
 
         c.group("StrainGuard daily cap")
@@ -224,6 +245,18 @@ class MappingTest {
             g.dismiss()
             val (again, _) = feed(g, 60.0, start.plusSeconds(2), q = quality())
             c.expect(again == null, "5 more minutes: no cap alert for the next minute")
+        }
+        run {
+            val g = guard(); g.beginSession(30 * 60 - 1.0, baseline, 300.0, start)
+            val (alert, _) = feed(g, 5.0, start, q = quality())
+            c.expect(alert == StrainGuard.Alert.DailyCap(30), "cap overrun setup: cap alert")
+            var t = 2.0
+            while (t < 8 * 60) { g.observe(0.2, 180.0, quality(), false, start.plusMillis((t * 1000).toLong())); t += 0.2 }
+            g.dismiss()
+            val (again, _) = feed(g, 4 * 60.0, start.plusMillis((t * 1000).toLong()), q = quality())
+            c.expect(again == null, "5 more minutes after an 8-minute overrun: no cap alert for 4 minutes (#37)")
+            val (later, _) = feed(g, 2 * 60.0, start.plusMillis(((t + 4 * 60) * 1000).toLong()), q = quality())
+            c.expect(later == StrainGuard.Alert.DailyCap(30), "cap alert returns after the extra 5 minutes")
         }
     }
 
@@ -338,6 +371,18 @@ class MappingTest {
         val short = (1..3).map { session(daysAgo(it), cells = listOf(Triple(58, 14, 100.0))) }
         val shortStatus = Progression.status(input(Stage.RESONANCE, short, resonance = band))
         c.expect(shortStatus.criteria.any { "resonance goal" in it.text && !it.met }, "under 2 min a day → not met")
+
+        c.group("Narrow resonance goal (#37)")
+        // 63–67 is a legal 4-point band with no bin centre in it (62.5 and 67.5 are both outside).
+        val narrow = ResonanceGoal.of(63.0, 67.0)!!
+        val narrowDays = (1..3).map { session(daysAgo(it), cells = listOf(Triple(58, 13, 200.0))) }
+        val narrowStatus = Progression.status(input(Stage.RESONANCE, narrowDays + (4..8).map { session(daysAgo(it)) }, resonance = narrow))
+        c.expect(narrowStatus.criteria.any { "resonance goal" in it.text && !it.met }, "200 s × 2/5 = 80 s a day → not met")
+        val narrowLong = (1..3).map { session(daysAgo(it), cells = listOf(Triple(58, 12, 200.0), Triple(58, 13, 200.0))) }
+        val narrowLongStatus = Progression.status(input(Stage.RESONANCE, narrowLong + (4..8).map { session(daysAgo(it)) }, resonance = narrow))
+        c.expect(narrowLongStatus.criteria.any { "resonance goal" in it.text && it.met }, "a band with no bin centre still collects time: 160 s a day → met")
+        c.near(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(session(daysAgo(1), cells = listOf(Triple(58, 13, 400.0)))), goal = null, resonance = narrow)),
+            0.4, 1e-9, "zone share counts the 2/5 of the bin inside")
     }
 
     private fun testExercises() {

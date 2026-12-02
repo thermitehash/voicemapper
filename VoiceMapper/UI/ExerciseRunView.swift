@@ -35,6 +35,9 @@ struct ExerciseRunView: View {
     @State private var pitchSamples: [Double] = []
     @State private var resonanceSamples: [Double] = []
     @State private var strainAlerts = 0
+    /// A strain rule fired while running, even if no alert could show (5-minute
+    /// cooldown after the last one). Such an exercise doesn't count as passed.
+    @State private var sawStrain = false
     @State private var nextStepMessage: String?
     @State private var tooLittleVoice = false
     @State private var semitoneRange: Double?
@@ -81,6 +84,9 @@ struct ExerciseRunView: View {
         }
         .onChange(of: strain.alert) { old, new in
             if running, old == nil, case .strain = new { strainAlerts += 1 }
+        }
+        .onChange(of: strain.strainSignals) { old, new in
+            if running, new > old { sawStrain = true }
         }
         .onDisappear {
             if startedCapture { Task { await audio.setListening(false) } }
@@ -238,8 +244,8 @@ struct ExerciseRunView: View {
                 Text(regional: "The mic heard very little voice, so this won't count towards your stage. Next time, tap Start and practise aloud.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
-            } else if strainAlerts > 0 {
-                Text("There was a strain alert during this exercise, so it won't count towards moving on. Rest your voice before trying again.")
+            } else if strainAlerts > 0 || sawStrain {
+                Text("There were signs of strain during this exercise, so it won't count towards moving on. Rest your voice before trying again.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
             }
@@ -371,7 +377,7 @@ struct ExerciseRunView: View {
         let voiced = Double(pitchSamples.count) * Self.tick
         let result = ExerciseResult(
             date: .now, exerciseID: exercise.id, stage: stage,
-            passed: strainAlerts == 0 && voiced >= requiredVoice,
+            passed: strainAlerts == 0 && !sawStrain && voiced >= requiredVoice,
             voicedSeconds: voiced, strainAlerts: strainAlerts)
         tooLittleVoice = voiced < requiredVoice
         result.targetMidi = isHold ? targetMidi : nil

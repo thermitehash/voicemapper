@@ -116,6 +116,8 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
     val pitchSamples = remember { mutableListOf<Double>() }
     val resonanceSamples = remember { mutableListOf<Double>() }
     var strainAlerts by remember { mutableIntStateOf(0) }
+    // A strain rule fired while running, even if no alert could show (cooldown).
+    var sawStrain by remember { mutableStateOf(false) }
     var nextStepMessage by remember { mutableStateOf<String?>(null) }
     var tooLittleVoice by remember { mutableStateOf(false) }
     var semitoneRange by remember { mutableStateOf<Double?>(null) }
@@ -135,7 +137,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
         val lo = Stats.percentile(pitchSamples, 0.1); val hi = Stats.percentile(pitchSamples, 0.9)
         val result = ExerciseResult(
             date = Instant.now(), exerciseId = exercise.id, stage = prefs.stage,
-            passed = strainAlerts == 0 && voiced >= requiredVoice, voicedSeconds = voiced, strainAlerts = strainAlerts,
+            passed = strainAlerts == 0 && !sawStrain && voiced >= requiredVoice, voicedSeconds = voiced, strainAlerts = strainAlerts,
             targetMidi = if (exercise.kind is Exercise.Kind.Hold) targetMidi else null,
             medianHz = Stats.median(pitchSamples),
             semitoneRange = if (lo != null && hi != null) Note.midiValue(hi) - Note.midiValue(lo) else null,
@@ -165,6 +167,12 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
     LaunchedEffect(alert) {
         if (listening && !finished && lastAlert == null && alert is StrainGuard.Alert.Strain) strainAlerts++
         lastAlert = alert
+    }
+    val strainSignals = model.strainSignals
+    var lastSignals by remember { mutableIntStateOf(strainSignals) }
+    LaunchedEffect(strainSignals) {
+        if (listening && !finished && strainSignals > lastSignals) sawStrain = true
+        lastSignals = strainSignals
     }
 
     val currentPitch by rememberUpdatedState(pitch)
@@ -229,7 +237,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
                 }
             }
             if (finished) {
-                FinishedView(exercise, nextStepMessage, semitoneRange, tooLittleVoice, strainAlerts, Exercise.COOL_DOWN_ID in done, onClose)
+                FinishedView(exercise, nextStepMessage, semitoneRange, tooLittleVoice, strainAlerts + (if (sawStrain) 1 else 0), Exercise.COOL_DOWN_ID in done, onClose)
             } else {
                 Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -305,7 +313,7 @@ private fun FinishedView(exercise: Exercise, nextStepMessage: String?, semitoneR
         if (exercise.id == Exercise.INTONATION_ID && semitoneRange != null && !tooLittleVoice)
             Text("Your pitch moved across about ${swiftRound(semitoneRange)} semitones. There's no right amount: use the melody that feels like you.", textAlign = TextAlign.Center)
         if (tooLittleVoice) Text(rs("The mic heard very little voice, so this won't count towards your stage. Next time, tap Start and practise aloud."), textAlign = TextAlign.Center, color = muted)
-        else if (strainAlerts > 0) Text("There was a strain alert during this exercise, so it won't count towards moving on. Rest your voice before trying again.", textAlign = TextAlign.Center, color = muted)
+        else if (strainAlerts > 0) Text("There were signs of strain during this exercise, so it won't count towards moving on. Rest your voice before trying again.", textAlign = TextAlign.Center, color = muted)
         if (exercise.isCoolDown) Text("Nice work today. Rest your voice and drink some water.", textAlign = TextAlign.Center)
         else if (!coolDownDone) Text(rs("When you've finished practising for today, end with the cool-down."), textAlign = TextAlign.Center, color = muted)
         Button(onClick = onClose) { Text("Back to exercises") }

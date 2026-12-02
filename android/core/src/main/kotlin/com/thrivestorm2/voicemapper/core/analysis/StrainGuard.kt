@@ -5,6 +5,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
 
 /**
  * Heuristic strain watch and daily practice cap (PLAN §5). Port of iOS
@@ -32,6 +33,21 @@ class StrainGuard(
         val REST_LENGTH: Duration = Duration.ofMinutes(5)
         val COOLDOWN: Duration = Duration.ofMinutes(5)
         const val CAP_EXTENSION = 5
+        /** Semitones above the top of the pitch goal for the sustained-high limit. */
+        const val GOAL_HEADROOM = 2
+
+        /**
+         * Top of the comfortable range for the sustained-high rule: an octave above
+         * the baseline median, or [GOAL_HEADROOM] semitones above the top of the
+         * pitch goal when that is higher, so practising at the goal isn't flagged.
+         * Applies the same way to any goal. Null without a baseline.
+         */
+        fun comfortableTop(baselineHz: Double?, goal: GoalRange?): Double? {
+            if (baselineHz == null) return null
+            val octave = baselineHz * 2
+            if (goal == null) return octave
+            return maxOf(octave, Note(goal.high + GOAL_HEADROOM).frequency)
+        }
 
         private const val HEALTH_WINDOW = 30.0
         private const val HEALTH_MINIMUM = 10.0
@@ -49,6 +65,12 @@ class StrainGuard(
     var restUntil: Instant? = null; private set
     /** Practice (capture) time today, including the open session. */
     var todaySeconds = 0.0; private set
+    /**
+     * Counts every tick on which a strain rule fired, including ticks when no alert
+     * could show (cooldown, or an alert already up). An exercise compares it before
+     * and after, so a pass means no strain was seen.
+     */
+    var strainSignals = 0; private set
 
     val capMinutes: Int get() = capMinutesSetting().takeIf { it > 0 } ?: DEFAULT_CAP_MINUTES
 
@@ -62,7 +84,7 @@ class StrainGuard(
     private var extraMinutes = 0
     private var day: LocalDate = LocalDate.now(zone)
 
-    /** [topHz] is the top of the comfortable range (an octave above the baseline median). */
+    /** [topHz] is the top of the comfortable range ([comfortableTop]), null without a baseline. */
     fun beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?, now: Instant = Instant.now()) {
         rollDay(now)
         todaySeconds = priorToday
@@ -108,11 +130,13 @@ class StrainGuard(
             else -> Health.WATCH
         }
 
-        if (!alertsEnabled() || alert != null || now < (cooldownUntil ?: Instant.MIN)) return
+        if (!alertsEnabled()) return
         val triggers = if ((reasons?.size ?: 0) >= 2) reasons!!.toMutableList() else mutableListOf()
         if (sustainedHigh(tick)) triggers.add("a long stretch at the top of your range")
         if (sustainedLoud(tick)) triggers.add("speaking loudly for a while")
-        if (triggers.isNotEmpty()) {
+        if (triggers.isEmpty()) return
+        strainSignals++
+        if (alert == null && now >= (cooldownUntil ?: Instant.MIN)) {
             alert = Alert.Strain(triggers)
             cooldownUntil = now.plus(COOLDOWN)
             samples.clear()
@@ -126,8 +150,12 @@ class StrainGuard(
 
     fun endRest() { restUntil = null }
 
+    /** "5 more minutes" gives 5 minutes from now, even if practice ran on past the cap meanwhile. */
     fun dismiss() {
-        if (alert is Alert.DailyCap) extraMinutes += CAP_EXTENSION
+        if (alert is Alert.DailyCap) {
+            val usedPastCap = ceil(todaySeconds / 60).toInt() - capMinutes
+            extraMinutes = maxOf(extraMinutes, usedPastCap) + CAP_EXTENSION
+        }
         alert = null
     }
 
