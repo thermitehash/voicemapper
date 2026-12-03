@@ -68,6 +68,7 @@ class AudioCapture(context: Context) {
         const val DEFAULT_VOICE_LEVEL = 0.7f
         private const val KEY_VOICE_LEVEL = "hearYourself.voiceLevel"
         private const val KEY_DELAY_MS = "hearYourself.delayMs"
+        private const val KEY_CONFIRMED_HEADPHONES = "hearYourself.confirmedHeadphones"
         // In the companion so they exist before init{} calls refreshRoute().
         private val wiredTypes = buildSet {
             add(AudioDeviceInfo.TYPE_WIRED_HEADPHONES); add(AudioDeviceInfo.TYPE_WIRED_HEADSET)
@@ -78,6 +79,17 @@ class AudioCapture(context: Context) {
             if (android.os.Build.VERSION.SDK_INT >= 31) { add(AudioDeviceInfo.TYPE_BLE_HEADSET) }
         }
         private val headphoneTypes = wiredTypes + bluetoothTypes
+        /**
+         * Bluetooth outputs that may be headphones or a speaker (speakers, car kits):
+         * Android can't tell which, so the user confirms each device once. A BLE
+         * headset is reported as head-worn, so it doesn't need confirming.
+         */
+        private val maybeHeadphoneTypes = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+
+        /** Stable key for a device: its Bluetooth address where readable, else its name. */
+        private fun deviceKey(d: AudioDeviceInfo): String =
+            (if (android.os.Build.VERSION.SDK_INT >= 28) d.address else null)?.takeIf { it.isNotBlank() }
+                ?: d.productName?.toString().orEmpty()
     }
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -117,6 +129,12 @@ class AudioCapture(context: Context) {
     private val _headphonesConnected = MutableStateFlow(false)
     val headphonesConnected: StateFlow<Boolean> = _headphonesConnected.asStateFlow()
     private val _outputIsBluetooth = MutableStateFlow(false)
+    /** Name of a Bluetooth output that may be a speaker, until the user confirms it's headphones (iOS `unconfirmedOutputName`). */
+    private val _unconfirmedOutputName = MutableStateFlow<String?>(null)
+    val unconfirmedOutputName: StateFlow<String?> = _unconfirmedOutputName.asStateFlow()
+    /** Keys of Bluetooth outputs the user confirmed are headphones. Read on the audio thread. */
+    @Volatile private var confirmedHeadphones: Set<String> =
+        prefs.getStringSet(KEY_CONFIRMED_HEADPHONES, emptySet())?.toSet() ?: emptySet()
     val outputIsBluetooth: StateFlow<Boolean> = _outputIsBluetooth.asStateFlow()
     /** Name of the headphones, e.g. "Galaxy Buds2" or "Wired headphones". */
     private val _outputName = MutableStateFlow<String?>(null)
@@ -200,7 +218,8 @@ class AudioCapture(context: Context) {
         }
         refreshRoute()
         if (!_headphonesConnected.value) {
-            _lastError.value = "Connect headphones to hear yourself."
+            _lastError.value = _unconfirmedOutputName.value?.let { "Confirm that $it is headphones first." }
+                ?: "Connect headphones to hear yourself."
             return
         }
         if (!ensureRunning()) return
@@ -225,7 +244,23 @@ class AudioCapture(context: Context) {
     fun resetPreferences() {
         setVoiceLevel(DEFAULT_VOICE_LEVEL)
         setDelayMs(0.0)
+        confirmedHeadphones = emptySet()
+        prefs.edit().remove(KEY_CONFIRMED_HEADPHONES).apply()
+        refreshRoute()
     }
+
+    /** The user says the connected Bluetooth output is headphones, not a speaker. Remembered per device. */
+    fun confirmHeadphones() {
+        val keys = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.type in maybeHeadphoneTypes }.map(::deviceKey).filter { it.isNotBlank() }
+        if (keys.isEmpty()) return
+        confirmedHeadphones = confirmedHeadphones + keys
+        prefs.edit().putStringSet(KEY_CONFIRMED_HEADPHONES, confirmedHeadphones).apply()
+        refreshRoute()
+    }
+
+    private fun isHeadphones(d: AudioDeviceInfo): Boolean =
+        d.type in headphoneTypes && (d.type !in maybeHeadphoneTypes || deviceKey(d) in confirmedHeadphones)
 
     private fun stopIfIdle() {
         if (!_isHearingYourself.value && !_isListening.value) stop()
@@ -426,7 +461,7 @@ class AudioCapture(context: Context) {
         audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.takeIf { it > 0 } ?: 256
 
     private fun isSafeOutput(device: AudioDeviceInfo?): Boolean =
-        device != null && device.type in headphoneTypes
+        device != null && isHeadphones(device)
 
     private fun stop() {
         running = false
@@ -493,12 +528,16 @@ class AudioCapture(context: Context) {
     }
 
     private fun refreshRoute() {
-        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in headphoneTypes }
-        val ids = outputs.map { it.id }.toSet()
+        val all = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val outputs = all.filter(::isHeadphones)
+        val ids = all.filter { it.type in headphoneTypes }.map { it.id }.toSet()
         if (ids != lastOutputs) { _bluetoothBannerDismissed.value = false; lastOutputs = ids }
         // Prefer wired if both are present: Android plays media through the cable then.
         val current = outputs.firstOrNull { it.type in wiredTypes } ?: outputs.firstOrNull()
         _headphonesConnected.value = current != null
+        _unconfirmedOutputName.value = if (current != null) null else all.firstOrNull { it.type in maybeHeadphoneTypes }?.let { d ->
+            d.productName?.toString()?.takeIf { it.isNotBlank() && it != android.os.Build.MODEL } ?: "this Bluetooth device"
+        }
         _outputIsBluetooth.value = current?.type in bluetoothTypes
         _outputName.value = current?.let { d ->
             d.productName?.toString()?.takeIf { it.isNotBlank() && it != android.os.Build.MODEL }

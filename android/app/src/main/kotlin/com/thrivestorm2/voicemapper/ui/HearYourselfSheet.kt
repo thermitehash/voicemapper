@@ -57,6 +57,7 @@ fun HearYourselfSheet(audio: AudioCapture, requestMic: (() -> Unit) -> Unit, onD
     val headphones by audio.headphonesConnected.collectAsState()
     val bluetooth by audio.outputIsBluetooth.collectAsState()
     val output by audio.outputName.collectAsState()
+    val unconfirmed by audio.unconfirmedOutputName.collectAsState()
     val error by audio.lastError.collectAsState()
     val mic by audio.activeMicrophoneName.collectAsState()
     val latency by audio.deviceLatencyMs.collectAsState()
@@ -75,7 +76,17 @@ fun HearYourselfSheet(audio: AudioCapture, requestMic: (() -> Unit) -> Unit, onD
                 Text("Hear yourself", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(hearing, { on -> if (on) requestMic { audio.setHearYourself(true) } else audio.setHearYourself(false) })
             }
-            if (!headphones) {
+            val maybeSpeaker = unconfirmed
+            if (!headphones && maybeSpeaker != null) {
+                // Android can't tell Bluetooth headphones from speakers, and a speaker would feed back.
+                Text("Is “$maybeSpeaker” a pair of headphones? Hear-yourself plays your voice back live, so through a speaker it would feed back.",
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { audio.confirmHeadphones() }) {
+                    Icon(Icons.Outlined.Headphones, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Yes, these are headphones")
+                }
+            } else if (!headphones) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Headphones, null, tint = secondary, modifier = Modifier.size(18.dp))
                     Text("Connect headphones to hear yourself.", style = MaterialTheme.typography.bodySmall, color = secondary)
@@ -90,7 +101,7 @@ fun HearYourselfSheet(audio: AudioCapture, requestMic: (() -> Unit) -> Unit, onD
                     style = MaterialTheme.typography.bodySmall, color = Orange)
             }
             // The no-headphones hint above already says this one.
-            error?.takeIf { headphones || it != "Connect headphones to hear yourself." }?.let {
+            error?.takeIf { headphones || (it != "Connect headphones to hear yourself." && !it.startsWith("Confirm that")) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Orange)
             }
 
