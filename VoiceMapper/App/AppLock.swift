@@ -20,8 +20,9 @@ final class AppLock {
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
     init() {
-        isLocked = UserDefaults.standard.bool(forKey: Self.enabledKey)
-        promptOnActive = isLocked
+        let locked = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        isLocked = locked
+        promptOnActive = locked
     }
 
     /// Name of the device's biometry, for labels ("Face ID", "Touch ID" or "Passcode").
