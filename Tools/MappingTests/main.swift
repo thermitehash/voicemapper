@@ -268,6 +268,33 @@ func quality(hnr: Double = 20, cpp: Double = 20, jitter: Double = 0.5, shimmer: 
         let (second, _) = feed(g, seconds: 200, from: start.addingTimeInterval(t + 1),
                                quality: quality(hnr: 12, cpp: 12, jitter: 2))
         expect(second == nil, "no second strain alert inside the 5-minute cooldown")
+        let before = g.strainSignals
+        _ = feed(g, seconds: 30, from: start.addingTimeInterval(t + 210), quality: quality(hnr: 12, cpp: 12, jitter: 2))
+        expect(g.strainSignals > before, "strain inside the cooldown still counts as a strain signal (#37)")
+    }
+    do {
+        let g = StrainGuard()
+        g.beginSession(priorToday: 0, baseline: baseline, topHz: 300)
+        let before = g.strainSignals
+        _ = feed(g, seconds: 120, from: start, quality: quality())
+        expect(g.strainSignals == before, "steady voice → no strain signals")
+    }
+
+    group("StrainGuard sustained-high limit follows the goal (#37)")
+    expect(StrainGuard.comfortableTop(baselineHz: nil, goal: GoalRange(low: 55, high: 60)) == nil, "no baseline → no limit")
+    near(StrainGuard.comfortableTop(baselineHz: 110, goal: nil), 220, 1e-9, "no goal → an octave above the baseline")
+    // Baseline 110 Hz, goal G3–D4 (55–62): goal top + 2 = E4 (64), 329.6 Hz, is above 220 Hz.
+    near(StrainGuard.comfortableTop(baselineHz: 110, goal: GoalRange(low: 55, high: 62)), Note(midi: 64).frequency, 1e-9,
+         "goal above the octave → limit 2 semitones over the goal top")
+    // Baseline 200 Hz, goal A2–E3 (45–52): the octave (400 Hz) stays the limit.
+    near(StrainGuard.comfortableTop(baselineHz: 200, goal: GoalRange(low: 45, high: 52)), 400, 1e-9,
+         "goal below the octave → octave limit unchanged")
+    do {
+        let g = StrainGuard()
+        let top = StrainGuard.comfortableTop(baselineHz: 110, goal: GoalRange(low: 55, high: 62))
+        g.beginSession(priorToday: 0, baseline: baseline, topHz: top)
+        let (alert, _) = feed(g, seconds: 90, from: start, pitch: 270, quality: quality())
+        expect(alert == nil, "a minute and a half inside the goal (270 Hz) → no sustained-high alert, got \(String(describing: alert))")
     }
 
     group("StrainGuard daily cap")
@@ -280,6 +307,20 @@ func quality(hnr: Double = 20, cpp: Double = 20, jitter: Double = 0.5, shimmer: 
         g.dismiss()  // "5 more minutes"
         let (again, _) = feed(g, seconds: 60, from: start.addingTimeInterval(2), quality: quality())
         expect(again == nil, "5 more minutes: no cap alert for the next minute")
+    }
+    do {
+        let g = StrainGuard()
+        g.beginSession(priorToday: 30 * 60 - 1, baseline: baseline, topHz: 300)
+        let (alert, _) = feed(g, seconds: 5, from: start, quality: quality())
+        expect(alert == .dailyCap(minutes: 30), "cap overrun setup: cap alert")
+        // Practice runs on for 8 minutes with the alert still showing.
+        var t = 2.0
+        while t < 8 * 60 { g.observe(tick: 0.2, pitch: 180, quality: quality(), now: start.addingTimeInterval(t)); t += 0.2 }
+        g.dismiss()
+        let (again, _) = feed(g, seconds: 4 * 60, from: start.addingTimeInterval(t), quality: quality())
+        expect(again == nil, "5 more minutes after an 8-minute overrun: no cap alert for 4 minutes (#37)")
+        let (later, _) = feed(g, seconds: 2 * 60, from: start.addingTimeInterval(t + 4 * 60), quality: quality())
+        expect(later == .dailyCap(minutes: 30), "cap alert returns after the extra 5 minutes")
     }
 }
 
@@ -421,6 +462,21 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
     let short = (1...3).map { session(daysAgo($0), cells: [(58, 14, 100)]) }
     let shortStatus = Progression.status(input(.resonance, sessions: short, resonance: band))
     expect(shortStatus.criteria.contains { $0.text.contains("resonance goal") && !$0.met }, "under 2 min a day → not met")
+
+    group("Narrow resonance goal (#37)")
+    // 63–67 is a legal 4-point band with no bin centre in it (62.5 and 67.5 are both outside).
+    let narrow = ResonanceGoal(low: 63, high: 67)!
+    let narrowDays = (1...3).map { session(daysAgo($0), cells: [(58, 13, 200)]) }  // bin 13 = 65–70, 2/5 inside
+    let narrowStatus = Progression.status(input(.resonance, sessions: narrowDays + (4...8).map { session(daysAgo($0)) },
+                                                resonance: narrow))
+    expect(narrowStatus.criteria.contains { $0.text.contains("resonance goal") && !$0.met }, "200 s × 2/5 = 80 s a day → not met")
+    let narrowLong = (1...3).map { session(daysAgo($0), cells: [(58, 12, 200), (58, 13, 200)]) }  // 60–65: 2/5, 65–70: 2/5
+    let narrowLongStatus = Progression.status(input(.resonance, sessions: narrowLong + (4...8).map { session(daysAgo($0)) },
+                                                    resonance: narrow))
+    expect(narrowLongStatus.criteria.contains { $0.text.contains("resonance goal") && $0.met },
+           "a band with no bin centre still collects time: 160 s a day → met")
+    near(Progression.zoneShareLastWeek(input(.combining, sessions: [session(daysAgo(1), cells: [(58, 13, 400)])],
+                                             goal: nil, resonance: narrow)), 0.4, 1e-9, "zone share counts the 2/5 of the bin inside")
 }
 
 // MARK: - Exercise library (S14 evidence review)

@@ -216,7 +216,7 @@ object Progression {
 
     private fun resonanceDays(i: Input, band: ResonanceGoal): Int =
         i.sessions.filter { within(i, it.start) }
-            .filter { s -> s.cells.filter { inBand(it.resonanceBin, band) }.sumOf { it.seconds } >= RESONANCE_SECONDS_PER_DAY }
+            .filter { s -> s.cells.sumOf { it.seconds * bandShare(it.resonanceBin, band) } >= RESONANCE_SECONDS_PER_DAY }
             .map { i.day(it.start) }.toSet().size
 
     fun zoneShareLastWeek(i: Input): Double? {
@@ -229,16 +229,22 @@ object Progression {
             for (c in s.cells) {
                 total += c.seconds
                 val pitchOk = i.goal?.contains(c.pitchMidi) ?: true
-                val resOk = i.resonanceGoal?.let { inBand(c.resonanceBin, it) } ?: true
-                if (pitchOk && resOk) inside += c.seconds
+                val resShare = i.resonanceGoal?.let { bandShare(c.resonanceBin, it) } ?: 1.0
+                if (pitchOk) inside += c.seconds * resShare
             }
         }
         return if (total >= ZONE_MINIMUM_SECONDS) inside / total else null
     }
 
-    private fun inBand(bin: Int, band: ResonanceGoal): Boolean {
-        val centre = (bin + 0.5) * GridCell.RESONANCE_BIN_WIDTH
-        return centre >= band.low && centre <= band.high
+    /**
+     * Share (0–1) of a resonance bin that lies inside the band. Time in a bin is
+     * assumed spread evenly across it, so a band narrower than one bin (ResonanceGoal
+     * allows 4 points; bins are 5) still collects its part.
+     */
+    private fun bandShare(bin: Int, band: ResonanceGoal): Double {
+        val width = GridCell.RESONANCE_BIN_WIDTH
+        val low = bin * width
+        return maxOf(0.0, minOf(low + width, band.high) - maxOf(low, band.low)) / width
     }
 
     // History markers

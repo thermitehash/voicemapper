@@ -9,6 +9,11 @@ struct BaselineView: View {
     @Environment(\.dismiss) private var dismiss
 
     private static let length = 30.0
+    /// Voiced seconds needed to save a baseline.
+    static let minimumVoiced = 10.0
+    /// Clean (not noisy) voice-quality seconds needed to save the strain
+    /// reference; StrainGuard needs the same 10 s of recent voice to judge.
+    static let minimumQuality = 10.0
     /// Debug builds accept `-debugBaselineRecording YES` to show the recording
     /// layout without a mic (screenshots).
     private static var debugRecording: Bool {
@@ -97,13 +102,16 @@ struct BaselineView: View {
     private func finish() {
         isRecording = false
         stopListening()
-        guard hz.count * 5 >= 50, let med = median(hz) else {  // need ≥ 10 s voiced
+        guard Double(hz.count) * SessionRecorder.tick >= Self.minimumVoiced, let med = median(hz) else {
             result = "Not enough voice heard. Try again, a little closer to the mic."
             return
         }
         try? context.delete(model: Baseline.self)
         let baseline = Baseline(date: .now, medianHz: med, medianResonance: median(scores))
-        baseline.quality = QualitySummary(qualities)
+        // Too little clean voice (a noisy room) gives no strain reference, so
+        // StrainGuard falls back to the session's own first minute.
+        baseline.quality = Double(qualities.count) * SessionRecorder.tick >= Self.minimumQuality
+            ? QualitySummary(qualities) : nil
         context.insert(baseline)
         try? context.save()
         result = "Saved: median \(Note(frequency: med).name) (\(Int(med.rounded())) Hz)"

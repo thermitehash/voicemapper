@@ -29,6 +29,16 @@ struct HearYourselfSheet: View {
                             }
                         }
                         .font(.footnote)
+                    } else if let output = audio.unconfirmedOutputName {
+                        // iOS can't tell Bluetooth/USB headphones from speakers,
+                        // and a speaker would feed the mic back into itself.
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Is \u{201C}\(output)\u{201D} a pair of headphones? Hear-yourself plays your voice back live, so through a speaker it would feed back.")
+                            Button("Yes, these are headphones", systemImage: "headphones") {
+                                audio.confirmHeadphones()
+                            }
+                        }
+                        .font(.footnote)
                     } else if !audio.headphonesConnected {
                         Label("Connect headphones to hear yourself.", systemImage: "headphones")
                             .font(.footnote)

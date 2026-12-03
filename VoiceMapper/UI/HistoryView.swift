@@ -173,7 +173,8 @@ struct HistoryView: View {
         } header: {
             Text("Sessions").font(.headline).foregroundStyle(.primary)
         } footer: {
-            Text(regional: "The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Swipe left on a session to delete it. \(Image(systemName: "speaker.wave.3.fill")) marks a noisy session.")
+            // Text(regional:) takes a String, so the icon goes in the outer Text.
+            Text("\(Text(regional: "The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Swipe left on a session to delete it.")) \(Image(systemName: "speaker.wave.3.fill")) marks a noisy session.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

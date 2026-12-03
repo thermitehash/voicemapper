@@ -12,11 +12,17 @@ final class AppLock {
     private(set) var isLocked: Bool
     private(set) var isAuthenticating = false
     private(set) var lastError: String?
+    /// Prompt once by itself when the app next becomes active. The Face ID
+    /// sheet moves the app to inactive and back, so prompting on every
+    /// activation would reopen it straight after the user cancels.
+    @ObservationIgnored private var promptOnActive: Bool
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
     init() {
-        isLocked = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        let locked = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        isLocked = locked
+        promptOnActive = locked
     }
 
     /// Name of the device's biometry, for labels ("Face ID", "Touch ID" or "Passcode").
@@ -37,7 +43,17 @@ final class AppLock {
     }
 
     func lockIfEnabled() {
-        if isEnabled { isLocked = true }
+        guard isEnabled else { return }
+        isLocked = true
+        promptOnActive = true
+    }
+
+    /// Called when the scene becomes active: asks once after launch or a
+    /// return from the background. After a cancel, the Unlock button asks again.
+    func unlockOnActivation() async {
+        guard promptOnActive else { return }
+        promptOnActive = false
+        await unlock()
     }
 
     func unlock() async {
@@ -77,7 +93,8 @@ final class AppLock {
     }
 }
 
-/// Covers the app while locked. Also hides content in the app switcher.
+/// Covers the app while locked, and (with the lock on) whenever the app isn't
+/// active, so the app-switcher snapshot never shows practice data.
 struct LockScreen: View {
     @Environment(AppLock.self) private var lock
 

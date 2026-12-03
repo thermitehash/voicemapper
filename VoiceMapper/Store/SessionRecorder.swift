@@ -70,8 +70,10 @@ final class SessionRecorder {
     private func begin() {
         start = .now
         let baseline = try? context.fetch(FetchDescriptor<Baseline>()).first
+        let defaults = UserDefaults.standard
+        let goal = GoalRange(low: defaults.integer(forKey: GoalRange.lowKey), high: defaults.integer(forKey: GoalRange.highKey))
         strain.beginSession(priorToday: practicedToday(), baseline: baseline?.quality,
-                            topHz: baseline.map { $0.medianHz * 2 })
+                            topHz: StrainGuard.comfortableTop(baselineHz: baseline?.medianHz, goal: goal))
     }
 
     /// Capture seconds in sessions saved since midnight.
