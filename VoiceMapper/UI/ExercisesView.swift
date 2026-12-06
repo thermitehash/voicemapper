@@ -97,7 +97,7 @@ struct ExercisesView: View {
                             NavigationLink(value: item.exercise) {
                                 ExerciseRow(exercise: item.exercise, isDone: done.contains(item.exercise.id),
                                             needsWarmUp: !done.contains(Exercise.warmUpID),
-                                            role: item.role)
+                                            role: item.role, sick: sick)
                             }
                         }
                     }
@@ -125,13 +125,14 @@ struct ExercisesView: View {
                     ForEach(Exercise.all) { exercise in
                         NavigationLink(value: exercise) {
                             ExerciseRow(exercise: exercise, isDone: done.contains(exercise.id),
-                                        needsWarmUp: !done.contains(Exercise.warmUpID))
+                                        needsWarmUp: !done.contains(Exercise.warmUpID), sick: sick)
                         }
                     }
                 } header: {
                     Text("All exercises")
                 } footer: {
-                    Text("Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
+                    Text(sick ? "While you're unwell, today's plan is enough. Anything else here is optional: go easy, and stop if anything hurts or feels scratchy."
+                         : "Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
                 }
             }
             .navigationTitle("Exercises")
@@ -146,6 +147,8 @@ private struct ExerciseRow: View {
     let isDone: Bool
     let needsWarmUp: Bool
     var role: Progression.PlanItem.Role?
+    /// Sick day mode: the warm-up isn't required, the gentle exercise replaces it.
+    var sick = false
 
     private var roleLabel: String? {
         switch role {
@@ -160,8 +163,8 @@ private struct ExerciseRow: View {
                 .frame(width: 28)
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.title + (exercise.isWarmUp ? " (required)" : ""))
-                    .font(.body.weight(exercise.isWarmUp && needsWarmUp ? .semibold : .regular))
+                Text(exercise.title + (exercise.isWarmUp && !sick ? " (required)" : ""))
+                    .font(.body.weight(exercise.isWarmUp && needsWarmUp && !sick ? .semibold : .regular))
                 Text(regional: roleLabel.map { "\($0) · \(exercise.summary)" } ?? exercise.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)

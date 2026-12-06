@@ -109,7 +109,7 @@ fun ExercisesScreen(model: VoiceModel) {
             item {
                 Card { Column { plan.items.forEachIndexed { i, item ->
                     if (i > 0) HorizontalDivider()
-                    ExerciseRow(item.exercise, item.exercise.id in done, Exercise.WARM_UP_ID !in done, item.role) { open(item.exercise) }
+                    ExerciseRow(item.exercise, item.exercise.id in done, Exercise.WARM_UP_ID !in done, item.role, sick) { open(item.exercise) }
                 } } }
                 if (plan.trimmed) Footer("Shortened to fit what's left of your daily cap.")
             }
@@ -126,9 +126,10 @@ fun ExercisesScreen(model: VoiceModel) {
         item {
             Card { Column { Exercise.all.forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider()
-                ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, null) { open(e) }
+                ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, null, sick) { open(e) }
             } } }
-            Footer("Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
+            Footer(if (sick) "While you're unwell, today's plan is enough. Anything else here is optional: go easy, and stop if anything hurts or feels scratchy."
+                else "Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
         }
     }
 }
@@ -142,14 +143,14 @@ fun Footer(text: String) = Text(text, style = MaterialTheme.typography.bodySmall
     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
 
 @Composable
-private fun ExerciseRow(exercise: Exercise, isDone: Boolean, needsWarmUp: Boolean, role: Progression.PlanItem.Role?, onClick: () -> Unit) {
+private fun ExerciseRow(exercise: Exercise, isDone: Boolean, needsWarmUp: Boolean, role: Progression.PlanItem.Role?, sick: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(exerciseIcon(exercise.symbol), null, tint = Accent, modifier = Modifier.width(28.dp))
         Column(Modifier.weight(1f)) {
-            Text(exercise.title + if (exercise.isWarmUp) " (required)" else "",
-                fontWeight = if (exercise.isWarmUp && needsWarmUp) FontWeight.SemiBold else FontWeight.Normal)
+            Text(exercise.title + if (exercise.isWarmUp && !sick) " (required)" else "",
+                fontWeight = if (exercise.isWarmUp && needsWarmUp && !sick) FontWeight.SemiBold else FontWeight.Normal)
             Text(rs(if (role == Progression.PlanItem.Role.REVIEW) "Review · ${exercise.summary}" else exercise.summary),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
