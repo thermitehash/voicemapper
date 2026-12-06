@@ -60,6 +60,10 @@ fun AppRoot(model: VoiceModel, requestMic: (() -> Unit) -> Unit, initialTab: Str
 private fun RootTabs(model: VoiceModel, requestMic: (() -> Unit) -> Unit, initialTab: String?) {
     var tab by rememberSaveable { mutableStateOfTab(AppTab.entries.firstOrNull { it.name.equals(initialTab, true) } ?: AppTab.LIVE) }
     // A running exercise covers the tabs, like a pushed screen on iOS.
+    if (model.checkingRecovery) {
+        RecoveryCheckScreen(model, requestMic) { model.checkingRecovery = false }
+        return
+    }
     model.runningExercise?.let { ex ->
         ExerciseRunScreen(model, ex, requestMic) { model.runningExercise = null }
         return
@@ -86,6 +90,7 @@ private fun RootTabs(model: VoiceModel, requestMic: (() -> Unit) -> Unit, initia
     }
     SafetyAlert(model)
     NoisySessionPrompt(model)
+    SickPromptDialog(model)
 }
 
 private fun mutableStateOfTab(t: AppTab) = androidx.compose.runtime.mutableStateOf(t)

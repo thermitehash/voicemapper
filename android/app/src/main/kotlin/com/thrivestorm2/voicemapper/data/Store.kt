@@ -12,6 +12,7 @@ import com.thrivestorm2.voicemapper.core.analysis.HistoryPeriod
 import com.thrivestorm2.voicemapper.core.analysis.InstantMillis
 import com.thrivestorm2.voicemapper.core.analysis.PracticeSession
 import com.thrivestorm2.voicemapper.core.analysis.ResonanceGoal
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.StrainGuard
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -57,6 +58,16 @@ class Store(context: Context) {
         return withId
     }
 
+    /** Tags a session, and the exercises done during it, as sick or not (S20). */
+    fun setSick(id: Long, sick: Boolean) {
+        val session = data.sessions.firstOrNull { it.id == id } ?: return
+        val end = session.start.plusMillis((session.duration * 1000).toLong())
+        save(data.copy(
+            sessions = data.sessions.map { if (it.id == id) it.copy(sick = sick) else it },
+            results = data.results.map { if (it.date >= session.start && it.date <= end) it.copy(sick = sick) else it },
+        ))
+    }
+
     fun deleteSession(id: Long) = save(data.copy(sessions = data.sessions.filterNot { it.id == id }))
     fun setBaseline(b: Baseline) = save(data.copy(baseline = b))
     fun addResult(r: ExerciseResult) = save(data.copy(results = data.results + r.copy(id = nextId++)))
@@ -91,6 +102,12 @@ class Prefs(context: Context) {
     var showOverlay by boolPref("showHistoryOverlay", false)
     var showHeat by boolPref("showHeatMap", false)
     var historyPeriod by stringPref("historyPeriod", HistoryPeriod.WEEK.name)
+    var sickSince by doublePref(SickDay.SINCE_KEY, 0.0)
+    var sickPromptedDay by doublePref(SickDay.PROMPTED_KEY, 0.0)
+
+    val sick: Boolean get() = SickDay.isOn(sickSince)
+    fun startSickDays(at: Instant = Instant.now()) { sickSince = at.toEpochMilli() / 1000.0 }
+    fun endSickDays() { sickSince = 0.0 }
 
     val goal: GoalRange? get() = GoalRange.of(goalLow, goalHigh)
     val resonanceGoal: ResonanceGoal? get() = ResonanceGoal.of(resonanceLow, resonanceHigh)
@@ -102,6 +119,7 @@ class Prefs(context: Context) {
         strainAlerts = true; capMinutes = StrainGuard.DEFAULT_CAP_MINUTES; colourBlind = false
         onboardingDone = false; appLock = false; stage = 1; stageStart = 0.0; holdStep = 0; doneToday = ""
         showOverlay = false; showHeat = false; historyPeriod = HistoryPeriod.WEEK.name
+        sickSince = 0.0; sickPromptedDay = 0.0
     }
 
     companion object {

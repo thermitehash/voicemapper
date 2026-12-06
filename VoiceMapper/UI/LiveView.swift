@@ -6,6 +6,7 @@ struct LiveView: View {
     @Environment(StrainGuard.self) private var strain
     @AppStorage(StrainGuard.capKey) private var capMinutes = StrainGuard.defaultCapMinutes
     @Query(sort: \PracticeSession.start) private var allSessions: [PracticeSession]
+    @AppStorage(SickDay.sinceKey) private var sickSince = 0.0
     @AppStorage("showHistoryOverlay") private var showOverlay = false
     @AppStorage("showHeatMap") private var showHeat = false
     @AppStorage("historyPeriod") private var periodRaw = HistoryPeriod.week.rawValue
@@ -26,7 +27,8 @@ struct LiveView: View {
                     .padding(.horizontal, 16)
                 historyControls
                 VoiceQualityPanel(quality: isCapturing ? audio.quality : nil, health: strain.health,
-                                  todayMinutes: Int(strain.todaySeconds / 60), capMinutes: capMinutes)
+                                  todayMinutes: Int(strain.todaySeconds / 60),
+                                  capMinutes: SickDay.cap(normal: capMinutes, since: sickSince))
                     .padding(.horizontal, 16)
                     // The warning sits over the panel's own space, so the
                     // grid never changes size when it comes and goes.
@@ -70,6 +72,14 @@ struct LiveView: View {
                     if let until = strain.restUntil {
                         RestBanner(until: until) { strain.endRest() }
                             .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    if SickDay.isOn(sickSince) {
+                        Label("Sick day mode: readings can be off while you're unwell, and this session stays out of your trends.",
+                              systemImage: "cup.and.saucer")
+                            .font(.caption)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                     }
                     if audio.showsBluetoothBanner {
                         BluetoothBanner { audio.dismissBluetoothBanner() }

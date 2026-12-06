@@ -60,6 +60,9 @@ object Progression {
         fun day(t: Instant): LocalDate = LocalDate.ofInstant(t, zone)
         fun startOfDay(d: LocalDate): Instant = d.atStartOfDay(zone).toInstant()
         val today: LocalDate get() = day(now)
+
+        /** Sick-day sessions and exercises left out (S20, docs/SICK_DAYS.md). */
+        fun withoutSickDays(): Input = copy(sessions = sessions.filter { !it.sick }, results = results.filter { !it.sick })
     }
 
     data class Status(val criteria: List<Criterion>, val ready: Boolean)
@@ -69,7 +72,8 @@ object Progression {
         return Status(c, i.stage.next != null && c.isNotEmpty() && c.all { it.met })
     }
 
-    fun criteria(i: Input): List<Criterion> {
+    fun criteria(input: Input): List<Criterion> {
+        val i = input.withoutSickDays()
         val list = mutableListOf<Criterion>()
         val days = practiceDays(i, i.stageStart)
 
@@ -179,7 +183,8 @@ object Progression {
         return stored.coerceIn(minOf(first, final), maxOf(first, final))
     }
 
-    fun nextHoldStep(i: Input): Int {
+    fun nextHoldStep(input: Input): Int {
+        val i = input.withoutSickDays()
         val step = currentHoldStep(i.holdStep, i.goal, i.baselineHz)
         val final = finalHoldStep(i.goal, i.baselineHz)
         if (step == final || holdPassDays(i, step) < PASSES_PER_STEP) return step

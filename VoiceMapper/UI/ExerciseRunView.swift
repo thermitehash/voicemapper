@@ -16,6 +16,7 @@ struct ExerciseRunView: View {
     @AppStorage(GoalRange.highKey) private var goalHigh = 0
     @AppStorage(Progression.stageKey) private var stage = 1
     @AppStorage(Progression.holdStepKey) private var holdStep = 0
+    @AppStorage(SickDay.sinceKey) private var sickSince = 0.0
     @Query private var baselines: [Baseline]
 
     @State private var startedCapture = false
@@ -102,7 +103,15 @@ struct ExerciseRunView: View {
         if audio.isNoisy && running {
             NoiseBanner()
         }
-        if !finished, !exercise.isWarmUp, !exercise.isCoolDown, !done.contains(Exercise.warmUpID) {
+        if !finished, SickDay.isOn(sickSince), !exercise.isSickDay {
+            Label("Sick day mode is on. Go easy: notes may be out of reach while you're unwell, and this won't count towards your stage.",
+                  systemImage: "cup.and.saucer")
+                .font(.subheadline)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        }
+        if !finished, !exercise.isWarmUp, !exercise.isCoolDown, !exercise.isSickDay, !done.contains(Exercise.warmUpID) {
             Label("You haven't warmed up today. A few minutes of warm-up first protects your voice.",
                   systemImage: "sun.horizon")
                 .font(.subheadline)
@@ -244,6 +253,10 @@ struct ExerciseRunView: View {
                 Text(regional: "The mic heard very little voice, so this won't count towards your stage. Next time, tap Start and practise aloud.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
+            } else if SickDay.isOn(sickSince) {
+                Text("Done in sick day mode, so it stays out of your trends and stage. Rest up.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
             } else if strainAlerts > 0 || sawStrain {
                 Text("There were signs of strain during this exercise, so it won't count towards moving on. Rest your voice before trying again.")
                     .multilineTextAlignment(.center)
@@ -252,7 +265,7 @@ struct ExerciseRunView: View {
             if exercise.isCoolDown {
                 Text("Nice work today. Rest your voice and drink some water.")
                     .multilineTextAlignment(.center)
-            } else if !done.contains(Exercise.coolDownID) {
+            } else if !done.contains(Exercise.coolDownID), !exercise.isSickDay {
                 Text(regional: "When you've finished practising for today, end with the cool-down.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -276,7 +289,9 @@ struct ExerciseRunView: View {
     }
 
     private var isSteppedHold: Bool {
-        if case .hold = exercise.kind { return Progression.stage(stored: stage) == .pitch }
+        if case .hold = exercise.kind {
+            return Progression.stage(stored: stage) == .pitch && !SickDay.isOn(sickSince)
+        }
         return false
     }
 
@@ -380,6 +395,7 @@ struct ExerciseRunView: View {
             passed: strainAlerts == 0 && !sawStrain && voiced >= requiredVoice,
             voicedSeconds: voiced, strainAlerts: strainAlerts)
         tooLittleVoice = voiced < requiredVoice
+        result.sick = SickDay.isOn(sickSince)
         result.targetMidi = isHold ? targetMidi : nil
         result.medianHz = median(pitchSamples)
         if let lo = percentile(pitchSamples, 0.1), let hi = percentile(pitchSamples, 0.9) {

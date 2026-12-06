@@ -21,7 +21,7 @@ class MappingTest {
     @Test
     fun mappingSuite() {
         testNote(); testZones(); testResonance(); testHeatmap(); testGoals()
-        testStrain(); testExerciseLog(); testProgression(); testExercises()
+        testStrain(); testExerciseLog(); testProgression(); testExercises(); testSickDay()
         testRegionalSpelling(c)
         c.finish()
     }
@@ -385,13 +385,92 @@ class MappingTest {
             0.4, 1e-9, "zone share counts the 2/5 of the bin inside")
     }
 
+    private fun testSickDay() {
+        c.group("Sick day mode")
+        fun q(hnr: Double, cpp: Double, jitter: Double, shimmer: Double) =
+            QualitySummary.of(listOf(quality(hnr = hnr, cpp = cpp, jitter = jitter, shimmer = shimmer)))!!
+        val base = q(20.0, 20.0, 0.5, 3.0)
+
+        c.expect(SickDay.cap(30, 0.0) == 30, "cap unchanged when off")
+        c.expect(SickDay.cap(30, 1.0) == SickDay.CAP_MINUTES, "sick cap when on")
+        c.expect(SickDay.cap(5, 1.0) == 5, "a lower own cap is kept")
+        c.expect(SickDay.day(daysAgo(0, hour = 9), now, zone) == 1, "day 1 on the first day")
+        c.expect(SickDay.day(daysAgo(3, hour = 23), now, zone) == 4, "day 4 three days later")
+
+        c.expect(SickDay.plan(10).items.map { it.exercise.id } == listOf(Exercise.SICK_DAY_ID), "sick plan is the gentle exercise")
+        c.expect(SickDay.plan(1).items.isEmpty(), "sick plan empty when the cap is used up")
+        val today = java.time.LocalDate.ofInstant(now, zone)
+        for (stage in Stage.entries) {
+            val ids = Progression.plan(stage, 120, today).items.map { it.exercise.id }
+            c.expect(Exercise.SICK_DAY_ID !in ids, "stage ${stage.number} plan leaves out the sick-day exercise")
+        }
+        c.expect(Exercise.with(Exercise.SICK_DAY_ID)?.kind is Exercise.Kind.Guided, "sick-day exercise is guided (no pitch target)")
+
+        val rough = q(14.0, 14.0, 1.4, 6.0)
+        fun ok(s: QualitySummary?, b: QualitySummary?, voiced: Double, noisy: Double?, since: Double, last: Double) =
+            SickDay.suggests(s, voiced, noisy, b, since, last, now, zone)
+        c.expect(ok(rough, base, 60.0, 0.0, 0.0, 0.0), "rough session prompts")
+        c.expect(!ok(base, base, 60.0, 0.0, 0.0, 0.0), "usual voice doesn't prompt")
+        c.expect(!ok(q(14.0, 14.0, 0.5, 3.0), base, 60.0, 0.0, 0.0, 0.0), "one measure off doesn't prompt")
+        c.expect(!ok(rough, null, 60.0, 0.0, 0.0, 0.0), "no baseline, no prompt")
+        c.expect(!ok(rough, base, 20.0, 0.0, 0.0, 0.0), "too little voice, no prompt")
+        c.expect(!ok(rough, base, 60.0, 0.5, 0.0, 0.0), "noisy session, no prompt")
+        c.expect(!ok(rough, base, 60.0, 0.0, 1.0, 0.0), "already in sick day mode, no prompt")
+        val midnight = today.atStartOfDay(zone).toInstant().epochSecond.toDouble()
+        c.expect(!ok(rough, base, 60.0, 0.0, 0.0, midnight), "only once a day")
+        c.expect(ok(rough, base, 60.0, 0.0, 0.0, midnight - 86_400), "prompts again the next day")
+
+        val sickHold = listOf(1, 2, 3).map { result("hold", daysAgo(it), target = 50).copy(sick = true) }
+        c.expect(Progression.nextHoldStep(input(Stage.PITCH, results = sickHold, holdStep = 50)) == 50,
+            "sick-day hold passes don't move the step")
+        c.expect(Progression.nextHoldStep(input(Stage.PITCH, results = sickHold.map { it.copy(sick = false) }, holdStep = 50)) == 51,
+            "the same passes on healthy days do")
+        val sickSessions = (0 until 5).map { session(daysAgo(it)).copy(sick = true) }
+        val first = Progression.criteria(input(Stage.FOUNDATIONS, sessions = sickSessions)).first()
+        c.expect(!first.met && "0 of 5" in first.text) { "sick-day sessions aren't practice days: ${first.text}" }
+        c.expect(HeatmapBinner.sessions(sickSessions + session(daysAgo(0)), HistoryPeriod.WEEK, now, zone).size == 1,
+            "heat map and charts leave sick sessions out")
+        c.expect(HeatmapBinner.sessions(sickSessions, HistoryPeriod.WEEK, now, zone, includeSick = true).size == 5,
+            "session list can include them")
+
+        val before = daysAgo(0)
+        val usualSessions = listOf(3, 5, 8).map { session(daysAgo(it), medianHz = 200.0) }
+        val usual = SickDay.usualRange(usualSessions + sickSessions, before, zone)
+        c.near(usual?.first, 180.0, 1e-9, "usual range low (median p10)")
+        c.near(usual?.second, 220.0, 1e-9, "usual range high (median p90)")
+        c.expect(SickDay.usualRange(usualSessions.take(2), before, zone) == null, "needs 3 sessions for a usual range")
+        c.expect(SickDay.usualRange(listOf(session(daysAgo(40))) + usualSessions.take(2), before, zone) == null, "only the 30 days before")
+
+        val usualRange = Note(54).frequency to Note(62).frequency
+        fun slide(lo: Int, hi: Int) = (0 until 200).map { Note(lo).frequency * 2.0.pow((hi - lo) * it / 199.0 / 12) }
+        val back = SickDay.recovery(slide(52, 66), 0.1, base, base, usualRange)
+        c.expect(back?.rangeBack == true && back.qualityBack == true && back.looksBack, "full range and clarity back")
+        val lowTop = SickDay.recovery(slide(52, 57), 0.1, base, base, usualRange)
+        c.expect(lowTop?.missingBelow == 0 && (lowTop.missingAbove) >= 3 && !lowTop.looksBack) { "top of the range missing: $lowTop" }
+        val highBottom = SickDay.recovery(slide(59, 66), 0.1, base, base, usualRange)
+        c.expect((highBottom?.missingBelow ?: 0) >= 3 && highBottom?.missingAbove == 0, "bottom of the range missing, treated alike")
+        val hoarse = SickDay.recovery(slide(52, 66), 0.1, rough, base, usualRange)
+        c.expect(hoarse?.qualityBack == false && !hoarse.looksBack, "clarity still off")
+        val noUsual = SickDay.recovery(slide(52, 66), 0.1, null, null, null)
+        c.expect(noUsual?.rangeBack == null && noUsual?.qualityBack == null && noUsual?.looksBack == true, "nothing to compare")
+        c.expect(SickDay.recovery(slide(52, 66).take(50), 0.1, null, null, null) == null, "too little voice, no result")
+        if (lowTop != null) c.expect(SickDay.summary(lowTop).any { "at the top" in it }, "summary names the missing end")
+
+        val sickSteps = (Exercise.with(Exercise.SICK_DAY_ID)!!.kind as Exercise.Kind.Guided).steps.map { it.text }
+        val words = (sickSteps + SickDay.checkSteps.map { it.text }).joinToString(" ").lowercase()
+        for (word in listOf("feminine", "masculine", "female", "male", "woman", "girl", "boy", "higher voice", "lower voice")) {
+            c.expect(word !in words, "sick-day wording is goal-neutral (found \"$word\")")
+        }
+    }
+
     private fun testExercises() {
         c.group("Exercise library")
         val ids = Exercise.all.map { it.id }
         c.expect(ids.toSet().size == ids.size, "exercise ids are unique")
         for (e in Exercise.all) {
             c.expect(e.basis.summary.isNotEmpty() && e.basis.citations.isNotEmpty(), "${e.id} has a basis with citations")
-            c.expect(e.stages.isNotEmpty() && e.stages.all { it in 1..6 }, "${e.id} stages within 1–6")
+            if (e.isSickDay) c.expect(e.stages.isEmpty(), "sick-day exercise belongs to no stage")
+            else c.expect(e.stages.isNotEmpty() && e.stages.all { it in 1..6 }, "${e.id} stages within 1–6")
             val kind = e.kind
             if (kind is Exercise.Kind.Guided) for (s in kind.steps) {
                 val lower = s.text.lowercase()

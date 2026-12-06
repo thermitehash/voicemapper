@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.Button
@@ -95,7 +96,8 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
     val noisy by model.audio.isNoisy.collectAsState()
     val baselineHz = model.store.data.baseline?.medianHz
 
-    val isSteppedHold = exercise.kind is Exercise.Kind.Hold && model.stage == Stage.PITCH
+    val sick = prefs.sick
+    val isSteppedHold = exercise.kind is Exercise.Kind.Hold && model.stage == Stage.PITCH && !sick
     val defaultTarget = when {
         isSteppedHold -> Progression.currentHoldStep(prefs.holdStep, prefs.goal, baselineHz)
         prefs.goal != null -> (prefs.goal!!.low + prefs.goal!!.high) / 2
@@ -142,6 +144,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
             medianHz = Stats.median(pitchSamples),
             semitoneRange = if (lo != null && hi != null) Note.midiValue(hi) - Note.midiValue(lo) else null,
             medianResonance = Stats.median(resonanceSamples),
+            sick = sick,
         )
         tooLittleVoice = voiced < requiredVoice
         semitoneRange = result.semitoneRange
@@ -229,7 +232,15 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
             verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             model.restUntil?.let { RestBanner(it) { model.endRest() } }
             if (noisy && listening && !finished) NoiseBanner()
-            if (!finished && !exercise.isWarmUp && !exercise.isCoolDown && Exercise.WARM_UP_ID !in done) {
+            if (!finished && sick && !exercise.isSickDay) {
+                Row(Modifier.fillMaxWidth().background(Accent.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.LocalCafe, null)
+                    Text("Sick day mode is on. Go easy: notes may be out of reach while you're unwell, and this won't count towards your stage.",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (!finished && !exercise.isWarmUp && !exercise.isCoolDown && !exercise.isSickDay && Exercise.WARM_UP_ID !in done) {
                 Row(Modifier.fillMaxWidth().background(Color(0xFFFFCC00).copy(alpha = 0.15f), RoundedCornerShape(12.dp)).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Filled.WbTwilight, null)
@@ -237,7 +248,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
                 }
             }
             if (finished) {
-                FinishedView(exercise, nextStepMessage, semitoneRange, tooLittleVoice, strainAlerts + (if (sawStrain) 1 else 0), Exercise.COOL_DOWN_ID in done, onClose)
+                FinishedView(exercise, nextStepMessage, semitoneRange, tooLittleVoice, strainAlerts + (if (sawStrain) 1 else 0), Exercise.COOL_DOWN_ID in done, sick, onClose)
             } else {
                 Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -304,7 +315,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
 
 @Composable
 private fun FinishedView(exercise: Exercise, nextStepMessage: String?, semitoneRange: Double?, tooLittleVoice: Boolean,
-                         strainAlerts: Int, coolDownDone: Boolean, onClose: () -> Unit) {
+                         strainAlerts: Int, coolDownDone: Boolean, sick: Boolean, onClose: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(Icons.Filled.CheckCircle, null, tint = Green, modifier = Modifier.size(64.dp))
@@ -313,9 +324,10 @@ private fun FinishedView(exercise: Exercise, nextStepMessage: String?, semitoneR
         if (exercise.id == Exercise.INTONATION_ID && semitoneRange != null && !tooLittleVoice)
             Text("Your pitch moved across about ${swiftRound(semitoneRange)} semitones. There's no right amount: use the melody that feels like you.", textAlign = TextAlign.Center)
         if (tooLittleVoice) Text(rs("The mic heard very little voice, so this won't count towards your stage. Next time, tap Start and practise aloud."), textAlign = TextAlign.Center, color = muted)
+        else if (sick) Text("Done in sick day mode, so it stays out of your trends and stage. Rest up.", textAlign = TextAlign.Center, color = muted)
         else if (strainAlerts > 0) Text("There were signs of strain during this exercise, so it won't count towards moving on. Rest your voice before trying again.", textAlign = TextAlign.Center, color = muted)
         if (exercise.isCoolDown) Text("Nice work today. Rest your voice and drink some water.", textAlign = TextAlign.Center)
-        else if (!coolDownDone) Text(rs("When you've finished practising for today, end with the cool-down."), textAlign = TextAlign.Center, color = muted)
+        else if (!coolDownDone && !exercise.isSickDay) Text(rs("When you've finished practising for today, end with the cool-down."), textAlign = TextAlign.Center, color = muted)
         Button(onClick = onClose) { Text("Back to exercises") }
     }
 }

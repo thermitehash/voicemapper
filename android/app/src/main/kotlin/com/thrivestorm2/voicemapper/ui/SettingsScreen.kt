@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.thrivestorm2.voicemapper.VoiceModel
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.GoalPreset
 import com.thrivestorm2.voicemapper.core.analysis.Note
 import com.thrivestorm2.voicemapper.core.analysis.Stage
@@ -119,6 +120,9 @@ private fun MainSettings(model: VoiceModel, onGoal: () -> Unit, onSources: () ->
             ToggleRow("Strain alerts", prefs.strainAlerts) { prefs.strainAlerts = it }
         } }
         Footer(rs("Strain alerts compare clarity, steadiness, pitch and loudness against your baseline (or the first minute of a session) and suggest a rest. They're an estimate, not a diagnosis: if you have pain or lasting hoarseness, see a speech-language pathologist."))
+
+        Card { ToggleRow("Sick day mode", prefs.sick) { if (it) prefs.startSickDays() else prefs.endSickDays() } }
+        Footer("For colds and sore throats: gentle exercises with no pitch targets, a ${SickDay.CAP_MINUTES}-minute cap, and strain checked against today's voice instead of your baseline. Sick-day sessions stay out of your trends and stage. Turn it off from the Exercises tab after a quick voice check, or here.")
 
         SectionHeader("Display")
         Card { ToggleRow(rs("Colour-blind palette"), prefs.colourBlind) { prefs.colourBlind = it } }

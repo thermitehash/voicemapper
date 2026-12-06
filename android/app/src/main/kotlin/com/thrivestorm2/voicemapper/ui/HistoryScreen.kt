@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ fun HistoryScreen(model: VoiceModel) {
     val period = HistoryPeriod.entries.firstOrNull { it.name == prefs.historyPeriod } ?: HistoryPeriod.WEEK
     val all = model.store.data.sessions.sortedByDescending { it.start }
     val sessions = HeatmapBinner.sessions(all, period)
+    val listed = HeatmapBinner.sessions(all, period, includeSick = true)
     val markers = run {
         val first = sessions.minOfOrNull { it.start }; val last = sessions.maxOfOrNull { it.start }
         if (first == null || last == null) emptyList()
@@ -85,7 +87,12 @@ fun HistoryScreen(model: VoiceModel) {
                 }
             }
         }
-        if (sessions.isEmpty()) {
+        if (listed.size > sessions.size) item {
+            val n = listed.size - sessions.size
+            Text("$n sick-day session${if (n == 1) "" else "s"} left out of the charts and heat map.",
+                style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        if (listed.isEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,18 +104,18 @@ fun HistoryScreen(model: VoiceModel) {
             }
             return@LazyColumn
         }
-        item { HeatMapCard(sessions) }
-        item { LineChartCard("Median pitch (Hz)", sessions, markers) { it.medianHz } }
-        item { LineChartCard("Resonance score", sessions.filter { it.medianResonance != null }, markers) { it.medianResonance ?: 0.0 } }
-        item {
+        if (sessions.isNotEmpty()) item { HeatMapCard(sessions) }
+        if (sessions.isNotEmpty()) item { LineChartCard("Median pitch (Hz)", sessions, markers) { it.medianHz } }
+        if (sessions.isNotEmpty()) item { LineChartCard("Resonance score", sessions.filter { it.medianResonance != null }, markers) { it.medianResonance ?: 0.0 } }
+        if (sessions.isNotEmpty()) item {
             LineChartCard("Vocal weight", sessions.filter { it.quality != null }, emptyList(), fixed = 0.0..1.0,
                 axis = listOf(0.0 to "lighter", 1.0 to "heavier")) { it.quality?.weight ?: 0.0 }
             Text("Neither end is better: lighter or heavier is your choice.", style = MaterialTheme.typography.bodySmall, color = muted)
         }
         item { Text("Sessions", style = MaterialTheme.typography.titleMedium) }
-        items(sessions, key = { it.id }) { s -> SessionRow(s) { confirmDelete = s } }
+        items(listed, key = { it.id }) { s -> SessionRow(s, { model.setSick(s, !s.sick) }) { confirmDelete = s } }
         item {
-            Text(rs("The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Tap the bin to delete a session. The speaker icon marks a noisy session."),
+            Text(rs("The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Tap the bin to delete a session. The speaker icon marks a noisy session. The cup marks a sick day, left out of the charts and your stage: tap it to mark or unmark a session."),
                 style = MaterialTheme.typography.bodySmall, color = muted)
         }
     }
@@ -194,7 +201,7 @@ private fun fmtAxis(v: Double) = if (v >= 100) "${swiftRound(v)}" else "%.0f".fo
 private val rowDate = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.getDefault())
 
 @Composable
-private fun SessionRow(s: PracticeSession, onDelete: () -> Unit) {
+private fun SessionRow(s: PracticeSession, onToggleSick: () -> Unit, onDelete: () -> Unit) {
     val colourBlind = LocalColourBlind.current
     val blend = VoicePerception.blend(s.cells)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -206,6 +213,10 @@ private fun SessionRow(s: PracticeSession, onDelete: () -> Unit) {
         Text("${maxOf(1, swiftRound(s.duration / 60))} min", style = MaterialTheme.typography.bodyMedium)
         Text(Note.fromFrequency(s.medianHz).name, Modifier.width(44.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
         Text(s.medianResonance?.let { "${swiftRound(it)}" } ?: "–", Modifier.width(30.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = onToggleSick) {
+            Icon(Icons.Filled.LocalCafe, if (s.sick) "Sick day. Tap to unmark" else "Mark as a sick day",
+                tint = if (s.sick) Accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+        }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete session", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

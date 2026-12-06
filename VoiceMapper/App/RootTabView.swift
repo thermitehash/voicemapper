@@ -58,7 +58,19 @@ struct RootTabView: View {
         } message: { session in
             Text("About \(Int(((session.noisyShare ?? 0) * 100).rounded()))% of it had loud background noise, so its readings may be off.")
         }
+        .alert("Is your voice under the weather?", isPresented: sickPromptShown,
+               presenting: recorder.sickPromptSession) { session in
+            Button("Turn on sick day mode") { recorder.acceptSickPrompt(session) }
+            Button("No, I'm fine", role: .cancel) { recorder.sickPromptSession = nil }
+        } message: { _ in
+            Text("Your voice sounded less clear and steady than your baseline for this whole session. If you have a cold, a sore throat or a blocked nose, sick day mode switches to gentle exercises and keeps these days out of your trends. Only you can tell: this is a guess from the mic, not a diagnosis.")
+        }
         .animation(.default, value: strain.alert)
+    }
+
+    private var sickPromptShown: Binding<Bool> {
+        Binding(get: { recorder.sickPromptSession != nil && recorder.noisySession == nil && strain.alert == nil },
+                set: { if !$0 { recorder.sickPromptSession = nil } })
     }
 
     private var noisyPromptShown: Binding<Bool> {
