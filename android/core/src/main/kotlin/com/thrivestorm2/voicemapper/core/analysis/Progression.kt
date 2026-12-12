@@ -36,6 +36,10 @@ object Progression {
     const val ZONE_SHARE = 0.5
     const val ZONE_MINIMUM_SECONDS = 300.0
     const val DAYS_NEEDED = 3
+    /** Practice days the zone share looks back over (stage 4); practice days so a break doesn't empty it. */
+    const val RECENT_PRACTICE_DAYS = 7
+    /** Practice days in stage 6 for its "keeping it steady" check. */
+    const val FINE_TUNING_DAYS = 12
 
     val resonanceExerciseIds = setOf("forwardback", "vowels")
     val combiningExerciseIds = setOf("hold", "vowels", "phrases")
@@ -115,14 +119,14 @@ object Progression {
             }
             Stage.COMBINING -> {
                 list += minimumDays(i, days)
-                val share = zoneShareLastWeek(i)
+                val share = zoneShareRecent(i)
                 if (share != null) {
-                    list += Criterion("Time inside your goal zone this week: ${swiftRound(share * 100)}% (aim for 50%)", share >= ZONE_SHARE)
+                    list += Criterion("Time inside your goal zone over your last $RECENT_PRACTICE_DAYS practice days: ${swiftRound(share * 100)}% (aim for 50%)", share >= ZONE_SHARE)
                 } else if (i.goal == null && i.resonanceGoal == null) {
                     val n = exerciseDays(i, combiningExerciseIds)
                     list += Criterion("Combining exercises on ${minOf(n, DAYS_NEEDED)} of $DAYS_NEEDED days", n >= DAYS_NEEDED)
                 } else {
-                    list += Criterion("Practise 5+ minutes this week so the heat map can measure time in your goal zone", false)
+                    list += Criterion("Practise 5+ minutes so the heat map can measure time in your goal zone", false)
                 }
             }
             Stage.SPEECH -> {
@@ -142,9 +146,9 @@ object Progression {
                 list += Criterion("Intonation exercise on ${minOf(n, DAYS_NEEDED)} of $DAYS_NEEDED days", n >= DAYS_NEEDED)
             }
             Stage.FINE_TUNING -> {
-                val start = i.startOfDay(i.today.minusDays(27))
-                val month = practiceDays(i, start).size
-                list += Criterion("Practised on $month of the last 28 days", month >= 12)
+                // Counted in the stage, so time away never takes anything back (docs/LONG_BREAKS.md).
+                val n = days.size
+                list += Criterion("Practised on ${minOf(n, FINE_TUNING_DAYS)} of $FINE_TUNING_DAYS days in this stage", n >= FINE_TUNING_DAYS)
             }
         }
         list += safety(i)
@@ -224,9 +228,11 @@ object Progression {
             .filter { s -> s.cells.sumOf { it.seconds * bandShare(it.resonanceBin, band) } >= RESONANCE_SECONDS_PER_DAY }
             .map { i.day(it.start) }.toSet().size
 
-    fun zoneShareLastWeek(i: Input): Double? {
+    /** Share of voiced grid time inside the goal zone over the last 7 practice days (not calendar days). */
+    fun zoneShareRecent(i: Input): Double? {
         if (i.goal == null && i.resonanceGoal == null) return null
-        val since = i.startOfDay(i.today.minusDays(6))
+        val recent = i.sessions.map { i.day(it.start) }.toSet().sorted().takeLast(RECENT_PRACTICE_DAYS)
+        val since = i.startOfDay(recent.firstOrNull() ?: return null)
         var total = 0.0
         var inside = 0.0
         for (s in i.sessions) {

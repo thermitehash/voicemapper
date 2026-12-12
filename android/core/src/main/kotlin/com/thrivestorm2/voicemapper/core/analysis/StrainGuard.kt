@@ -60,6 +60,22 @@ class StrainGuard(
         private const val SESSION_REFERENCE_MINIMUM = 30.0
     }
 
+    /**
+     * Thresholds for the health and loudness rules. [EASING_IN] is slightly stricter,
+     * for the first practice days after a long break (docs/LONG_BREAKS.md).
+     */
+    data class Limits(
+        val clarityDrop: Double, val jitterRatio: Double, val jitterMargin: Double,
+        val shimmerRatio: Double, val shimmerMargin: Double, val loudMargin: Double, val loudCeiling: Double,
+    ) {
+        companion object {
+            val NORMAL = Limits(4.0, 1.6, 0.5, 1.5, 2.0, 10.0, -14.0)
+            val EASING_IN = Limits(3.0, 1.4, 0.4, 1.35, 1.5, 8.0, -16.0)
+        }
+    }
+
+    private var limits = Limits.NORMAL
+
     var health = Health.UNKNOWN; private set
     var alert: Alert? = null
     var restUntil: Instant? = null; private set
@@ -85,8 +101,10 @@ class StrainGuard(
     private var day: LocalDate = LocalDate.now(zone)
 
     /** [topHz] is the top of the comfortable range ([comfortableTop]), null without a baseline. */
-    fun beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?, now: Instant = Instant.now()) {
+    fun beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?, now: Instant = Instant.now(),
+                     limits: Limits = Limits.NORMAL) {
         rollDay(now)
+        this.limits = limits
         todaySeconds = priorToday
         this.baseline = baseline
         this.topHz = topHz
@@ -174,11 +192,12 @@ class StrainGuard(
         if (recent.size * tick < HEALTH_MINIMUM) return null
         val now = VoiceQuality.median(recent) ?: return null
         val reasons = mutableListOf<String>()
-        if (now.hnr < ref.hnr - 4 || now.cpp < ref.cpp - 4) reasons.add("a less clear, noisier tone")
+        val l = limits
+        if (now.hnr < ref.hnr - l.clarityDrop || now.cpp < ref.cpp - l.clarityDrop) reasons.add("a less clear, noisier tone")
         val j = now.jitter; val rj = ref.jitter
-        if (j != null && rj != null && j > maxOf(1.6 * rj, rj + 0.5)) reasons.add("less steady pitch")
+        if (j != null && rj != null && j > maxOf(l.jitterRatio * rj, rj + l.jitterMargin)) reasons.add("less steady pitch")
         val s = now.shimmer; val rs = ref.shimmer
-        if (s != null && rs != null && s > maxOf(1.5 * rs, rs + 2)) reasons.add("less steady loudness")
+        if (s != null && rs != null && s > maxOf(l.shimmerRatio * rs, rs + l.shimmerMargin)) reasons.add("less steady loudness")
         return reasons
     }
 
@@ -194,7 +213,7 @@ class StrainGuard(
         val levels = voiced(LOUD_WINDOW).mapNotNull { it.quality?.level }
         if (levels.size * tick < LOUD_MINIMUM) return false
         val level = Stats.median(levels) ?: return false
-        val limit = reference?.let { it.level + 10 } ?: -14.0
+        val limit = reference?.let { it.level + limits.loudMargin } ?: limits.loudCeiling
         return level > limit
     }
 

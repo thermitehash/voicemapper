@@ -53,7 +53,29 @@ final class StrainGuard {
     private static let sessionReferenceLength = 60.0
     private static let sessionReferenceMinimum = 30.0
 
+    /// Thresholds for the health and loudness rules. `easingIn` is slightly
+    /// stricter, for the first practice days after a long break
+    /// (docs/LONG_BREAKS.md). Same for every goal.
+    struct Limits: Equatable, Sendable {
+        /// dB drop in HNR or CPP.
+        var clarityDrop: Double
+        var jitterRatio: Double
+        var jitterMargin: Double
+        var shimmerRatio: Double
+        var shimmerMargin: Double
+        /// dB above the reference level.
+        var loudMargin: Double
+        /// dBFS without a reference.
+        var loudCeiling: Double
+
+        static let normal = Limits(clarityDrop: 4, jitterRatio: 1.6, jitterMargin: 0.5,
+                                   shimmerRatio: 1.5, shimmerMargin: 2, loudMargin: 10, loudCeiling: -14)
+        static let easingIn = Limits(clarityDrop: 3, jitterRatio: 1.4, jitterMargin: 0.4,
+                                     shimmerRatio: 1.35, shimmerMargin: 1.5, loudMargin: 8, loudCeiling: -16)
+    }
+
     private(set) var health: Health = .unknown
+    private var limits = Limits.normal
     var alert: Alert?
     private(set) var restUntil: Date?
     /// Practice (capture) time today, including the open session.
@@ -101,8 +123,9 @@ final class StrainGuard {
 
     /// Called when capture starts. `topHz` is the top of the comfortable range
     /// (`comfortableTop`), nil without a baseline.
-    func beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?) {
+    func beginSession(priorToday: Double, baseline: QualitySummary?, topHz: Double?, limits: Limits = .normal) {
         rollDay()
+        self.limits = limits
         todaySeconds = priorToday
         self.baseline = baseline
         self.topHz = topHz
@@ -199,13 +222,14 @@ final class StrainGuard {
         guard Double(recent.count) * tick >= Self.healthMinimum,
               let now = VoiceQuality.median(of: recent) else { return nil }
         var reasons: [String] = []
-        if now.hnr < ref.hnr - 4 || now.cpp < ref.cpp - 4 {
+        let l = limits
+        if now.hnr < ref.hnr - l.clarityDrop || now.cpp < ref.cpp - l.clarityDrop {
             reasons.append("a less clear, noisier tone")
         }
-        if let j = now.jitter, let r = ref.jitter, j > max(1.6 * r, r + 0.5) {
+        if let j = now.jitter, let r = ref.jitter, j > max(l.jitterRatio * r, r + l.jitterMargin) {
             reasons.append("less steady pitch")
         }
-        if let s = now.shimmer, let r = ref.shimmer, s > max(1.5 * r, r + 2) {
+        if let s = now.shimmer, let r = ref.shimmer, s > max(l.shimmerRatio * r, r + l.shimmerMargin) {
             reasons.append("less steady loudness")
         }
         return reasons
@@ -220,11 +244,12 @@ final class StrainGuard {
     }
 
     /// Louder than the reference by 10 dB, or (with no reference) above
-    /// −14 dBFS, which is close to shouting into the iPhone mic.
+    /// −14 dBFS, which is close to shouting into the iPhone mic (8 dB and
+    /// −16 dBFS while easing in after a long break).
     private func sustainedLoud(tick: Double) -> Bool {
         let levels = voiced(within: Self.loudWindow).compactMap(\.quality?.level)
         guard Double(levels.count) * tick >= Self.loudMinimum, let level = median(levels) else { return false }
-        let limit = reference.map { $0.level + 10 } ?? -14
+        let limit = reference.map { $0.level + limits.loudMargin } ?? limits.loudCeiling
         return level > limit
     }
 

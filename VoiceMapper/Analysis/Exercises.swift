@@ -47,8 +47,9 @@ struct Exercise: Identifiable, Hashable, Sendable {
     let id: String
     let title: String
     let symbol: String
-    let summary: String
-    let kind: Kind
+    /// `var` so a long-break ease-in (`LongBreak.eased`) can shorten holds.
+    var summary: String
+    var kind: Kind
     /// Progression stages (1–6) this exercise belongs to. Warm-up and cool-down are every day.
     let stages: Set<Int>
     let basis: Basis

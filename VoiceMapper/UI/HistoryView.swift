@@ -74,6 +74,13 @@ struct HistoryView: View {
         }
     }
 
+    /// Sessions in date order, each with its stretch between long breaks
+    /// (docs/LONG_BREAKS.md).
+    private func segmented(_ sessions: [PracticeSession]) -> [(session: PracticeSession, segment: Int)] {
+        let sorted = sessions.sorted { $0.start < $1.start }
+        return Array(zip(sorted, LongBreak.segments(sorted.map(\.start)))).map { (session: $0.0, segment: $0.1) }
+    }
+
     /// Stage changes inside the charts' date span (docs/PROGRESSION.md).
     private func stageMarkers(for sessions: [PracticeSession]) -> [Progression.StageChange] {
         guard let first = sessions.map(\.start).min(), let last = sessions.map(\.start).max() else { return [] }
@@ -87,11 +94,15 @@ struct HistoryView: View {
             if sessions.count < 2 {
                 Text("Needs at least two sessions.").font(.caption).foregroundStyle(.secondary)
             } else {
+                let points = segmented(sessions)
                 Chart {
-                    ForEach(sessions.sorted { $0.start < $1.start }, id: \.start) { s in
-                        LineMark(x: .value("Date", s.start), y: .value(title, value(s)))
+                    ForEach(points, id: \.session.start) { p in
+                        // A new series after a long break leaves a gap in
+                        // the line instead of a slope across the time away.
+                        LineMark(x: .value("Date", p.session.start), y: .value(title, value(p.session)),
+                                 series: .value("Stretch", p.segment))
                             .interpolationMethod(.monotone)
-                        PointMark(x: .value("Date", s.start), y: .value(title, value(s)))
+                        PointMark(x: .value("Date", p.session.start), y: .value(title, value(p.session)))
                     }
                     ForEach(markers) { m in
                         RuleMark(x: .value("Stage", m.date))
@@ -120,11 +131,12 @@ struct HistoryView: View {
             if sessions.count < 2 {
                 Text("Needs at least two sessions.").font(.caption).foregroundStyle(.secondary)
             } else {
-                Chart(sessions.sorted { $0.start < $1.start }, id: \.start) { s in
-                    let w = s.quality?.weight ?? 0
-                    LineMark(x: .value("Date", s.start), y: .value("Weight", w))
+                Chart(segmented(sessions), id: \.session.start) { p in
+                    let w = p.session.quality?.weight ?? 0
+                    LineMark(x: .value("Date", p.session.start), y: .value("Weight", w),
+                             series: .value("Stretch", p.segment))
                         .interpolationMethod(.monotone)
-                    PointMark(x: .value("Date", s.start), y: .value("Weight", w))
+                    PointMark(x: .value("Date", p.session.start), y: .value("Weight", w))
                 }
                 .chartYScale(domain: 0...1)
                 .chartYAxis {

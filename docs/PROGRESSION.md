@@ -23,9 +23,9 @@ Today the Exercises tab is a flat daily list. Real voice training moves through 
 | 1 | Foundations | Breath, easy onset, comfort, awareness | Warm-up, hums, slides, baseline | 5+ practice days, warm-up done most days, baseline recorded |
 | 2 | Pitch | Find and hold notes moving from baseline towards goal | Hold target (target steps up/down 1 semitone at a time), slides | Hold drill passed on 3 separate days at the current step, with no strain alerts |
 | 3 | Resonance | Brightness/darkness independent of pitch | Big → small dog, vowel ladder, resonance hold | Median resonance inside the goal band for 2+ minutes in a session, 3 days |
-| 4 | Combining | Pitch and resonance together, on the grid | Grid target holds, sustained words, short phrases | 50%+ of voiced time inside the goal zone on the heat map over a week |
+| 4 | Combining | Pitch and resonance together, on the grid | Grid target holds, sustained words, short phrases | 50%+ of voiced time inside the goal zone on the heat map over the last 7 practice days (practice days, so a break never empties it; docs/LONG_BREAKS.md) |
 | 5 | Speech | Carry it into reading and intonation | Rainbow Passage, phrase lists, intonation contours, free speech | Reading session median in goal zone; pitch variation (semitones) near the target |
-| 6 | Fine-tuning | Vocal weight, consistency, endurance, maintenance | Weight drills (lighter ↔ heavier), longer reading, a short maintenance routine | Ongoing: consistency over weeks; the plan shifts to keeping the voice steady |
+| 6 | Fine-tuning | Vocal weight, consistency, endurance, maintenance | Weight drills (lighter ↔ heavier), longer reading, a short maintenance routine | Ongoing: 12 practice days in the stage (counted in the stage, not a rolling window); the plan shifts to keeping the voice steady |
 
 ## Representation in the app
 - **Path header** at the top of Exercises: the six stages as steps, with the current one highlighted and a "Ready to move on" ring showing which criteria are met (each with a plain-language line, e.g. "Hold drill passed 2 of 3 days").

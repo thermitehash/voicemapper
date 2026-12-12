@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.thrivestorm2.voicemapper.VoiceModel
 import com.thrivestorm2.voicemapper.core.analysis.Exercise
 import com.thrivestorm2.voicemapper.core.analysis.ExerciseLog
+import com.thrivestorm2.voicemapper.core.analysis.LongBreak
 import com.thrivestorm2.voicemapper.core.analysis.Progression
 import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.Stage
@@ -83,6 +84,9 @@ fun ExercisesScreen(model: VoiceModel) {
     val sick = prefs.sick
     val cap = SickDay.cap(prefs.capMinutes, prefs.sickSince)
     val plan = if (sick) SickDay.plan(cap - todayMinutes) else Progression.plan(stage, cap - todayMinutes)
+    // First days back after a long break: longer warm-up, shorter holds, no message (docs/LONG_BREAKS.md).
+    val easing = model.easingIn()
+    fun shown(e: Exercise) = if (easing) LongBreak.eased(e) else e
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val open: (Exercise) -> Unit = { model.runningExercise = it }
 
@@ -109,7 +113,8 @@ fun ExercisesScreen(model: VoiceModel) {
             item {
                 Card { Column { plan.items.forEachIndexed { i, item ->
                     if (i > 0) HorizontalDivider()
-                    ExerciseRow(item.exercise, item.exercise.id in done, Exercise.WARM_UP_ID !in done, item.role, sick) { open(item.exercise) }
+                    val e = shown(item.exercise)
+                    ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, item.role, sick) { open(e) }
                 } } }
                 if (plan.trimmed) Footer("Shortened to fit what's left of your daily cap.")
             }
@@ -124,7 +129,7 @@ fun ExercisesScreen(model: VoiceModel) {
         }
         item { SectionHeader("All exercises") }
         item {
-            Card { Column { Exercise.all.forEachIndexed { i, e ->
+            Card { Column { Exercise.all.map(::shown).forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider()
                 ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, null, sick) { open(e) }
             } } }

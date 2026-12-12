@@ -21,7 +21,7 @@ class MappingTest {
     @Test
     fun mappingSuite() {
         testNote(); testZones(); testResonance(); testHeatmap(); testGoals()
-        testStrain(); testExerciseLog(); testProgression(); testExercises(); testSickDay()
+        testStrain(); testExerciseLog(); testProgression(); testExercises(); testSickDay(); testLongBreak()
         testRegionalSpelling(c)
         c.finish()
     }
@@ -357,12 +357,16 @@ class MappingTest {
         val goal = GoalRange.of(57, 61)!!
         val band = ResonanceGoal.of(60.0, 80.0)!!
         val mixed = session(daysAgo(1), cells = listOf(Triple(58, 14, 200.0), Triple(50, 14, 100.0), Triple(58, 5, 100.0)))
-        c.near(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(mixed), goal = goal, resonance = band)), 0.5, 1e-9, "200 of 400 s in pitch and resonance goal")
-        c.near(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(mixed), goal = goal, resonance = null)), 0.75, 1e-9, "pitch goal only: 300 of 400 s")
+        c.near(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(mixed), goal = goal, resonance = band)), 0.5, 1e-9, "200 of 400 s in pitch and resonance goal")
+        c.near(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(mixed), goal = goal, resonance = null)), 0.75, 1e-9, "pitch goal only: 300 of 400 s")
         val thin = session(daysAgo(1), cells = listOf(Triple(58, 14, 100.0)))
-        c.expect(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(thin), goal = goal)) == null, "under 5 min → no reading")
-        val lastMonth = session(daysAgo(10), cells = listOf(Triple(58, 14, 400.0)))
-        c.expect(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(lastMonth), goal = goal)) == null, "older than a week ignored")
+        c.expect(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(thin), goal = goal)) == null, "under 5 min → no reading")
+        val beforeBreak = session(daysAgo(40), cells = listOf(Triple(58, 14, 400.0)))
+        c.near(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(beforeBreak), goal = goal)), 1.0, 1e-9,
+            "a break doesn't empty the measure: last practice days count, however long ago")
+        val recentWeek = (1..7).map { session(daysAgo(it), cells = listOf(Triple(50, 14, 60.0))) }
+        c.near(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(beforeBreak) + recentWeek, goal = goal)), 0.0, 1e-9,
+            "only the last 7 practice days count")
 
         c.group("Resonance days (stage 3)")
         val inBand = (1..3).map { session(daysAgo(it), cells = listOf(Triple(58, 14, 130.0))) }
@@ -381,8 +385,61 @@ class MappingTest {
         val narrowLong = (1..3).map { session(daysAgo(it), cells = listOf(Triple(58, 12, 200.0), Triple(58, 13, 200.0))) }
         val narrowLongStatus = Progression.status(input(Stage.RESONANCE, narrowLong + (4..8).map { session(daysAgo(it)) }, resonance = narrow))
         c.expect(narrowLongStatus.criteria.any { "resonance goal" in it.text && it.met }, "a band with no bin centre still collects time: 160 s a day → met")
-        c.near(Progression.zoneShareLastWeek(input(Stage.COMBINING, listOf(session(daysAgo(1), cells = listOf(Triple(58, 13, 400.0)))), goal = null, resonance = narrow)),
+        c.near(Progression.zoneShareRecent(input(Stage.COMBINING, listOf(session(daysAgo(1), cells = listOf(Triple(58, 13, 400.0)))), goal = null, resonance = narrow)),
             0.4, 1e-9, "zone share counts the 2/5 of the bin inside")
+    }
+
+    private fun testLongBreak() {
+        c.group("Long breaks: when ease-in applies")
+        val before = (25..30).map { daysAgo(it) }
+        fun easing(practice: List<Instant>, strain: List<Instant> = emptyList()) = LongBreak.easingIn(practice, strain, now, zone)
+        c.expect(easing(before), "first day back after 25 days eases in")
+        c.expect(!easing((2..10).map { daysAgo(it) }), "no break → normal")
+        c.expect(!easing(emptyList()), "first ever practice → normal (no break)")
+        c.expect(easing(listOf(daysAgo(21))), "exactly 21 days counts as a break")
+        c.expect(!easing(listOf(daysAgo(20))), "20 days doesn't")
+        c.expect(easing(before + daysAgo(0, hour = 9)), "practising on day 1 doesn't change day 1")
+        c.expect(!easing(before + daysAgo(1)), "day 2 after a good day 1 → back to normal early")
+        c.expect(easing(before + daysAgo(1), listOf(daysAgo(1))), "day 2 after strain on day 1 still eases in")
+        c.expect(!easing(before + daysAgo(2) + daysAgo(1), listOf(daysAgo(2), daysAgo(1))), "day 3 is always normal")
+        c.expect(!easing(before + daysAgo(1), listOf(daysAgo(26))), "strain before the break doesn't count")
+
+        c.group("Long breaks: what eases")
+        val warm = Exercise.with(Exercise.WARM_UP_ID)!!
+        val hold = Exercise.with(Exercise.HOLD_ID)!!
+        c.expect(LongBreak.eased(warm).minutes > warm.minutes, "warm-up is longer (${warm.minutes} → ${LongBreak.eased(warm).minutes} min)")
+        val k = LongBreak.eased(hold).kind
+        c.expect(k is Exercise.Kind.Hold && k.seconds == 7.0 && k.reps == 3, "holds 10 s → 7 s, same reps; got $k")
+        c.expect("7 seconds" in LongBreak.eased(hold).summary, "hold summary says 7 seconds")
+        val slides = Exercise.with("slides")!!
+        c.expect(LongBreak.eased(slides) == slides, "other exercises unchanged")
+        val base = Note(48).frequency
+        c.expect(LongBreak.easedTarget(57, base) == 54, "9 st above baseline → pulled back 3")
+        c.expect(LongBreak.easedTarget(39, base) == 42, "9 st below baseline → pulled back 3 (same both ways)")
+        c.expect(LongBreak.easedTarget(57, null) == 57, "no baseline → unchanged")
+        c.expect(LongBreak.easedTarget(49, base) == 49, "1 st away rounds to no change")
+
+        c.group("Long breaks: charts show a gap")
+        val dates = listOf(daysAgo(60), daysAgo(55), daysAgo(20), daysAgo(19), daysAgo(1))
+        c.expect(LongBreak.segments(dates, zone) == listOf(0, 0, 1, 1, 1), "a new line after 35 days away, got ${LongBreak.segments(dates, zone)}")
+        c.expect(LongBreak.segments(emptyList(), zone).isEmpty(), "no dates")
+
+        c.group("Long breaks: stricter strain limits while easing in")
+        val baseline = QualitySummary.of(List(50) { quality() })
+        // HNR and CPP 3.5 dB down, jitter +0.45 (limits +0.5 normal, +0.4 eased).
+        val slightly = quality(hnr = 16.5, cpp = 16.5, jitter = 0.95)
+        val start = Instant.now()
+        val normal = StrainGuard(capMinutesSetting = { 30 }, zone = zone)
+        val eased = StrainGuard(capMinutesSetting = { 30 }, zone = zone)
+        normal.beginSession(0.0, baseline, 300.0, start)
+        eased.beginSession(0.0, baseline, 300.0, start, StrainGuard.Limits.EASING_IN)
+        c.expect(feed(normal, 60.0, start, q = slightly).first == null, "normal limits: no alert")
+        c.expect(feed(eased, 60.0, start, q = slightly).first != null, "eased limits: alert")
+
+        c.group("Long breaks: progression keeps what was done")
+        val stageDays = (40..52).map { session(daysAgo(it)) }
+        val fine = Progression.status(input(Stage.FINE_TUNING, stageDays))
+        c.expect(fine.criteria.firstOrNull()?.met == true, "12+ stage days before a break still count: ${fine.criteria.firstOrNull()?.text}")
     }
 
     private fun testSickDay() {
