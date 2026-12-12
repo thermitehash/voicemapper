@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Scale
@@ -48,6 +49,7 @@ import com.thrivestorm2.voicemapper.VoiceModel
 import com.thrivestorm2.voicemapper.core.analysis.Exercise
 import com.thrivestorm2.voicemapper.core.analysis.ExerciseLog
 import com.thrivestorm2.voicemapper.core.analysis.Progression
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.Stage
 import java.time.LocalDate
 
@@ -64,6 +66,7 @@ fun exerciseIcon(symbol: String): ImageVector = when (symbol) {
     "point.topleft.down.to.point.bottomright.curvepath" -> Icons.Filled.Timeline
     "scalemass" -> Icons.Filled.Scale
     "moon.stars" -> Icons.Filled.Nightlight
+    "cup.and.saucer" -> Icons.Filled.LocalCafe
     else -> Icons.Filled.GraphicEq
 }
 
@@ -77,7 +80,9 @@ fun ExercisesScreen(model: VoiceModel) {
     val todayMinutes = (model.todaySeconds / 60).toInt()
     val stage = model.stage
     val status = Progression.status(model.progressionInput())
-    val plan = Progression.plan(stage, prefs.capMinutes - todayMinutes)
+    val sick = prefs.sick
+    val cap = SickDay.cap(prefs.capMinutes, prefs.sickSince)
+    val plan = if (sick) SickDay.plan(cap - todayMinutes) else Progression.plan(stage, cap - todayMinutes)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val open: (Exercise) -> Unit = { model.runningExercise = it }
 
@@ -85,34 +90,46 @@ fun ExercisesScreen(model: VoiceModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Card { Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}) {
-                Row { Text("Today", Modifier.weight(1f)); Text("$todayMinutes / ${prefs.capMinutes} min") }
-                LinearProgressIndicator(progress = { minOf(todayMinutes.toFloat() / maxOf(prefs.capMinutes, 1), 1f) },
+                Row { Text("Today", Modifier.weight(1f)); Text("$todayMinutes / $cap min") }
+                LinearProgressIndicator(progress = { minOf(todayMinutes.toFloat() / maxOf(cap, 1), 1f) },
                     Modifier.fillMaxWidth().padding(top = 6.dp))
             } }
         }
-        item {
+        if (sick) item {
+            Card { SickDayCard(model) }
+            Footer("Your stage (${stage.number}: ${stage.title}) and hold target are paused, not lost. Sick-day sessions stay out of your trends.")
+        } else item {
             Card { StagePathHeader(stage, status) { stage.next?.let { model.chooseStage(it) } } }
             Footer(rs("Stages are suggestions. You can move to any stage in Settings ▸ Goal. Voice guidelines recommend seeing a speech-language pathologist at least once before changing your voice on your own."))
         }
-        item { SectionHeader("Today's plan") }
+        item { SectionHeader(if (sick) "Today's plan (sick day)" else "Today's plan") }
         if (plan.items.isEmpty()) {
             item { Text("You've reached today's practice cap. Rest is part of training. Come back tomorrow.", color = secondary) }
         } else {
             item {
                 Card { Column { plan.items.forEachIndexed { i, item ->
                     if (i > 0) HorizontalDivider()
-                    ExerciseRow(item.exercise, item.exercise.id in done, Exercise.WARM_UP_ID !in done, item.role) { open(item.exercise) }
+                    ExerciseRow(item.exercise, item.exercise.id in done, Exercise.WARM_UP_ID !in done, item.role, sick) { open(item.exercise) }
                 } } }
                 if (plan.trimmed) Footer("Shortened to fit what's left of your daily cap.")
             }
+        }
+        if (!sick) item {
+            Card { Row(Modifier.fillMaxWidth().clickable { prefs.startSickDays() }.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.LocalCafe, null, tint = Accent)
+                Text("Under the weather? Turn on sick day mode", color = Accent)
+            } }
+            Footer("For colds, sore throats and blocked noses: gentle exercises, no pitch targets, a ${SickDay.CAP_MINUTES}-minute cap, and these days kept out of your trends and stage.")
         }
         item { SectionHeader("All exercises") }
         item {
             Card { Column { Exercise.all.forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider()
-                ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, null) { open(e) }
+                ExerciseRow(e, e.id in done, Exercise.WARM_UP_ID !in done, null, sick) { open(e) }
             } } }
-            Footer("Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
+            Footer(if (sick) "While you're unwell, today's plan is enough. Anything else here is optional: go easy, and stop if anything hurts or feels scratchy."
+                else "Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
         }
     }
 }
@@ -126,14 +143,14 @@ fun Footer(text: String) = Text(text, style = MaterialTheme.typography.bodySmall
     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
 
 @Composable
-private fun ExerciseRow(exercise: Exercise, isDone: Boolean, needsWarmUp: Boolean, role: Progression.PlanItem.Role?, onClick: () -> Unit) {
+private fun ExerciseRow(exercise: Exercise, isDone: Boolean, needsWarmUp: Boolean, role: Progression.PlanItem.Role?, sick: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(exerciseIcon(exercise.symbol), null, tint = Accent, modifier = Modifier.width(28.dp))
         Column(Modifier.weight(1f)) {
-            Text(exercise.title + if (exercise.isWarmUp) " (required)" else "",
-                fontWeight = if (exercise.isWarmUp && needsWarmUp) FontWeight.SemiBold else FontWeight.Normal)
+            Text(exercise.title + if (exercise.isWarmUp && !sick) " (required)" else "",
+                fontWeight = if (exercise.isWarmUp && needsWarmUp && !sick) FontWeight.SemiBold else FontWeight.Normal)
             Text(rs(if (role == Progression.PlanItem.Role.REVIEW) "Review · ${exercise.summary}" else exercise.summary),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

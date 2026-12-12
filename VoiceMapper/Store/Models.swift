@@ -19,6 +19,9 @@ final class PracticeSession {
     var quality: QualitySummary?
     /// Share (0–1) of voiced time with loud background noise; nil for older sessions.
     var noisyShare: Double?
+    /// Recorded in sick day mode (or marked later in History): left out of
+    /// trends, the heat map and progression (S20, docs/SICK_DAYS.md).
+    var sick: Bool = false
     @Relationship(deleteRule: .cascade, inverse: \GridCellCount.session)
     var cells: [GridCellCount] = []
 
@@ -106,6 +109,8 @@ final class ExerciseResult {
     /// p10–p90 pitch spread in semitones (intonation measure, PLAN §5).
     var semitoneRange: Double?
     var medianResonance: Double?
+    /// Done in sick day mode: doesn't count towards progression (S20).
+    var sick: Bool = false
 
     init(date: Date, exerciseID: String, stage: Int, passed: Bool, voicedSeconds: Double, strainAlerts: Int) {
         self.date = date

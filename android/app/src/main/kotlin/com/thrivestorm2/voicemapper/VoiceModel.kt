@@ -15,6 +15,7 @@ import com.thrivestorm2.voicemapper.core.analysis.GridCell
 import com.thrivestorm2.voicemapper.core.analysis.PracticeSession
 import com.thrivestorm2.voicemapper.core.analysis.Progression
 import com.thrivestorm2.voicemapper.core.analysis.QualitySummary
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.Stage
 import com.thrivestorm2.voicemapper.core.analysis.Stats
 import com.thrivestorm2.voicemapper.core.analysis.StrainGuard
@@ -51,7 +52,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    private val guard = StrainGuard(alertsEnabled = { prefs.strainAlerts }, capMinutesSetting = { prefs.capMinutes })
+    private val guard = StrainGuard(alertsEnabled = { prefs.strainAlerts }, capMinutesSetting = { SickDay.cap(prefs.capMinutes, prefs.sickSince) })
 
     // Compose-visible copies of the strain guard's state, refreshed every tick.
     var health by mutableStateOf(StrainGuard.Health.UNKNOWN); private set
@@ -61,6 +62,11 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     var todaySeconds by mutableDoubleStateOf(0.0); private set
     /** Just-saved session with a lot of background noise, awaiting Keep/Delete. */
     var noisySession by mutableStateOf<PracticeSession?>(null)
+    /** Just-saved session asking "Is your voice under the weather?" (S20). Only asks. */
+    var sickPromptSession by mutableStateOf<PracticeSession?>(null)
+
+    /** The back-to-baseline voice check (S20), shown over the tabs. */
+    var checkingRecovery by mutableStateOf(false)
 
     /** The exercise being run, shown over the tabs. */
     var runningExercise by mutableStateOf<Exercise?>(null)
@@ -90,6 +96,8 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var start: Instant? = null
+    /** Sick day mode was on when this session began. */
+    private var sickAtStart = false
     private val hz = mutableListOf<Double>()
     private var noisyTicks = 0
     private val scores = mutableListOf<Double>()
@@ -143,8 +151,10 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
 
     private fun begin() {
         start = Instant.now()
+        sickAtStart = prefs.sick
         val baseline = store.data.baseline
-        guard.beginSession(practicedToday(), baseline?.quality, StrainGuard.comfortableTop(baseline?.medianHz, prefs.goal))
+        // While sick, strain is judged against the first minute of today's voice, not the healthy baseline.
+        guard.beginSession(practicedToday(), if (sickAtStart) null else baseline?.quality, StrainGuard.comfortableTop(baseline?.medianHz, prefs.goal))
     }
 
     /** Capture seconds in sessions saved since midnight. */
@@ -172,20 +182,38 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
                 quality = QualitySummary.of(qualities),
                 noisyShare = noisyTicks.toDouble() / hz.size,
                 cells = cells.flatMap { (midi, bins) -> bins.map { (bin, sec) -> GridCell(midi, bin, sec) } },
+                sick = sickAtStart,
             )
             val saved = store.addSession(session)
             if ((saved.noisyShare ?: 0.0) >= NOISY_PROMPT_SHARE) noisySession = saved
+            if (SickDay.suggests(saved.quality, voiced, saved.noisyShare, store.data.baseline?.quality,
+                    prefs.sickSince, prefs.sickPromptedDay)) {
+                prefs.sickPromptedDay = LocalDate.now(zone).atStartOfDay(zone).toInstant().epochSecond.toDouble()
+                sickPromptSession = saved
+            }
         } finally {
             if (s != null) {
                 guard.endSession()
                 guard.setToday(practicedToday())
             }
-            start = null; hz.clear(); noisyTicks = 0; scores.clear(); qualities.clear(); cells.clear()
+            start = null; hz.clear(); noisyTicks = 0; scores.clear(); qualities.clear(); cells.clear(); sickAtStart = false
         }
+    }
+
+    // Sick days (S20)
+
+    fun setSick(session: PracticeSession, sick: Boolean) = store.setSick(session.id, sick)
+
+    /** "Turn on sick day mode" on the prompt: starts it from that session. */
+    fun acceptSickPrompt(session: PracticeSession) {
+        sickPromptSession = null
+        prefs.startSickDays(session.start)
+        store.setSick(session.id, true)
     }
 
     fun deleteSession(session: PracticeSession) {
         if (noisySession?.id == session.id) noisySession = null
+        if (sickPromptSession?.id == session.id) sickPromptSession = null
         store.deleteSession(session.id)
         if (start == null) guard.setToday(practicedToday())
         syncGuard()
@@ -228,6 +256,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
         start = null; hz.clear(); noisyTicks = 0; scores.clear(); qualities.clear(); cells.clear()
         guard.endSession()
         noisySession = null
+        sickPromptSession = null
         store.deleteAll()
         prefs.clearAll()
         guard.stopForToday(); guard.endRest(); guard.setToday(0.0)

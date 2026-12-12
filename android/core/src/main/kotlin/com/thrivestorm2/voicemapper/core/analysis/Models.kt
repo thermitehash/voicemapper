@@ -37,6 +37,8 @@ data class PracticeSession(
     val quality: QualitySummary? = null,
     val noisyShare: Double? = null,
     val cells: List<GridCell> = emptyList(),
+    /** Recorded in sick day mode (or marked later in History): left out of trends and progression (S20). */
+    val sick: Boolean = false,
     val id: Long = 0,
 )
 
@@ -92,6 +94,8 @@ data class ExerciseResult(
     /** p10–p90 pitch spread in semitones (intonation, PLAN §5). */
     val semitoneRange: Double? = null,
     val medianResonance: Double? = null,
+    /** Done in sick day mode: doesn't count towards progression (S20). */
+    val sick: Boolean = false,
     val id: Long = 0,
 )
 
@@ -112,10 +116,11 @@ data class HeatCell(val midi: Int, val bin: Int, val seconds: Double)
 data class HistoryPoint(val date: Instant, val score: Double, val midi: Double)
 
 object HeatmapBinner {
+    /** Sessions in the period; sick-day sessions (S20) are left out unless asked for. */
     fun sessions(all: List<PracticeSession>, period: HistoryPeriod, now: Instant = Instant.now(),
-                 zone: ZoneId = ZoneId.systemDefault()): List<PracticeSession> {
-        val cutoff = period.cutoff(now, zone) ?: return all
-        return all.filter { it.start >= cutoff }
+                 zone: ZoneId = ZoneId.systemDefault(), includeSick: Boolean = false): List<PracticeSession> {
+        val cutoff = period.cutoff(now, zone) ?: Instant.MIN
+        return all.filter { it.start >= cutoff && (includeSick || !it.sick) }
     }
 
     fun cells(sessions: List<PracticeSession>): List<HeatCell> {

@@ -487,7 +487,11 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
     expect(Set(ids).count == ids.count, "exercise ids are unique")
     for e in Exercise.all {
         expect(!e.basis.summary.isEmpty && !e.basis.citations.isEmpty, "\(e.id) has a basis with citations")
-        expect(!e.stages.isEmpty && e.stages.isSubset(of: Set(1...6)), "\(e.id) stages within 1–6")
+        if e.isSickDay {
+            expect(e.stages.isEmpty, "sick-day exercise belongs to no stage")
+        } else {
+            expect(!e.stages.isEmpty && e.stages.isSubset(of: Set(1...6)), "\(e.id) stages within 1–6")
+        }
         if case .guided(let steps) = e.kind {
             for s in steps {
                 let lower = s.text.lowercased()
@@ -503,6 +507,115 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
     for stage in 1...6 {
         let n = Exercise.all.filter { !$0.isWarmUp && !$0.isCoolDown && $0.stages.contains(stage) }.count
         expect(n >= 2, "stage \(stage) has 2+ exercises, got \(n)")
+    }
+}
+
+// MARK: - Sick days (S20)
+
+@MainActor func testSickDay() {
+    group("Sick day mode")
+    let q = { (hnr: Double, cpp: Double, jitter: Double, shimmer: Double) in
+        QualitySummary([quality(hnr: hnr, cpp: cpp, jitter: jitter, shimmer: shimmer)])!
+    }
+    let base = q(20, 20, 0.5, 3)
+
+    // Cap and day count
+    expect(SickDay.cap(normal: 30, since: 0) == 30, "cap unchanged when off")
+    expect(SickDay.cap(normal: 30, since: 1) == SickDay.capMinutes, "sick cap when on")
+    expect(SickDay.cap(normal: 5, since: 1) == 5, "a lower own cap is kept")
+    expect(SickDay.day(since: daysAgo(0, hour: 9), now: now) == 1, "day 1 on the first day")
+    expect(SickDay.day(since: daysAgo(3, hour: 23), now: now) == 4, "day 4 three days later")
+
+    // Plan: gentle exercise only, never in a stage plan
+    let plan = SickDay.plan(remainingMinutes: 10)
+    expect(plan.items.map(\.exercise.id) == [Exercise.sickDayID], "sick plan is the gentle exercise")
+    expect(SickDay.plan(remainingMinutes: 1).items.isEmpty, "sick plan empty when the cap is used up")
+    for stage in Stage.allCases {
+        let ids = Progression.plan(stage: stage, remainingMinutes: 120, on: now).items.map(\.exercise.id)
+        expect(!ids.contains(Exercise.sickDayID), "stage \(stage.rawValue) plan leaves out the sick-day exercise")
+    }
+    if let e = Exercise.with(id: Exercise.sickDayID), case .guided = e.kind {
+        expect(true, "sick-day exercise is guided (no pitch target)")
+    } else {
+        expect(false, "sick-day exercise is guided (no pitch target)")
+    }
+
+    // Prompt: quality only, needs a baseline, quiet voice, two measures off, once a day
+    let rough = q(14, 14, 1.4, 6)
+    let ok = { (s: QualitySummary?, b: QualitySummary?, voiced: Double, noisy: Double?, since: Double, last: Double) in
+        SickDay.suggests(session: s, voicedSeconds: voiced, noisyShare: noisy, baseline: b,
+                         sickSince: since, lastPromptDay: last, now: now, calendar: calendar)
+    }
+    expect(ok(rough, base, 60, 0, 0, 0), "rough session prompts")
+    expect(!ok(base, base, 60, 0, 0, 0), "usual voice doesn't prompt")
+    expect(!ok(q(14, 14, 0.5, 3), base, 60, 0, 0, 0), "one measure off doesn't prompt")
+    expect(!ok(rough, nil, 60, 0, 0, 0), "no baseline, no prompt")
+    expect(!ok(rough, base, 20, 0, 0, 0), "too little voice, no prompt")
+    expect(!ok(rough, base, 60, 0.5, 0, 0), "noisy session, no prompt")
+    expect(!ok(rough, base, 60, 0, 1, 0), "already in sick day mode, no prompt")
+    let today = calendar.startOfDay(for: now).timeIntervalSince1970
+    expect(!ok(rough, base, 60, 0, 0, today), "only once a day")
+    expect(ok(rough, base, 60, 0, 0, today - 86_400), "prompts again the next day")
+
+    // Progression leaves sick days out
+    var sickHold: [ExerciseResult] = []
+    for d in [1, 2, 3] {
+        let r = result("hold", daysAgo(d), target: 50)
+        r.sick = true
+        sickHold.append(r)
+    }
+    expect(Progression.nextHoldStep(input(.pitch, results: sickHold, holdStep: 50)) == 50,
+           "sick-day hold passes don't move the step")
+    let unsick = sickHold.map { r -> ExerciseResult in
+        let c = result("hold", r.date, target: 50); return c
+    }
+    expect(Progression.nextHoldStep(input(.pitch, results: unsick, holdStep: 50)) == 51,
+           "the same passes on healthy days do")
+    let sickSessions = (0..<5).map { d -> PracticeSession in
+        let s = session(daysAgo(d)); s.sick = true; return s
+    }
+    let c = Progression.criteria(input(.foundations, sessions: sickSessions))
+    expect(c.first?.met == false && c.first?.text.contains("0 of 5") == true,
+           "sick-day sessions aren't practice days: \(c.first?.text ?? "")")
+    let healthy = HeatmapBinner.sessions(sickSessions + [session(daysAgo(0))], in: .week, now: now)
+    expect(healthy.count == 1, "heat map and charts leave sick sessions out")
+    expect(HeatmapBinner.sessions(sickSessions, in: .week, now: now, includeSick: true).count == 5,
+           "session list can include them")
+
+    // Usual range and back-to-baseline check
+    let before = daysAgo(0)
+    let usualSessions = [3, 5, 8].map { d -> PracticeSession in session(daysAgo(d), medianHz: 200) }
+    let usual = SickDay.usualRange(usualSessions + sickSessions, before: before, calendar: calendar)
+    near(usual?.low, 180, 1e-9, "usual range low (median p10)")
+    near(usual?.high, 220, 1e-9, "usual range high (median p90)")
+    expect(SickDay.usualRange(Array(usualSessions.prefix(2)), before: before, calendar: calendar) == nil,
+           "needs 3 sessions for a usual range")
+    expect(SickDay.usualRange([session(daysAgo(40))] + usualSessions.prefix(2), before: before, calendar: calendar) == nil,
+           "only the 30 days before")
+
+    let usualRange = (low: Note(midi: 54).frequency, high: Note(midi: 62).frequency)
+    let slide = { (lo: Int, hi: Int) -> [Double] in
+        (0..<200).map { Note(midi: lo).frequency * pow(2, Double(hi - lo) * Double($0) / 199 / 12) }
+    }
+    let back = SickDay.recovery(pitchHz: slide(52, 66), tick: 0.1, quality: base, baseline: base, usual: usualRange)
+    expect(back?.rangeBack == true && back?.qualityBack == true && back?.looksBack == true, "full range and clarity back")
+    let lowTop = SickDay.recovery(pitchHz: slide(52, 57), tick: 0.1, quality: base, baseline: base, usual: usualRange)
+    expect(lowTop?.missingBelow == 0 && (lowTop?.missingAbove ?? 0) >= 3 && lowTop?.looksBack == false,
+           "top of the range missing: \(String(describing: lowTop))")
+    let highBottom = SickDay.recovery(pitchHz: slide(59, 66), tick: 0.1, quality: base, baseline: base, usual: usualRange)
+    expect((highBottom?.missingBelow ?? 0) >= 3 && highBottom?.missingAbove == 0, "bottom of the range missing, treated alike")
+    let hoarse = SickDay.recovery(pitchHz: slide(52, 66), tick: 0.1, quality: rough, baseline: base, usual: usualRange)
+    expect(hoarse?.qualityBack == false && hoarse?.looksBack == false, "clarity still off")
+    let noUsual = SickDay.recovery(pitchHz: slide(52, 66), tick: 0.1, quality: nil, baseline: nil, usual: nil)
+    expect(noUsual?.rangeBack == nil && noUsual?.qualityBack == nil && noUsual?.looksBack == true, "nothing to compare")
+    expect(SickDay.recovery(pitchHz: slide(52, 66).prefix(50).map { $0 }, tick: 0.1, quality: nil, baseline: nil, usual: nil) == nil,
+           "too little voice, no result")
+    if let lowTop { expect(SickDay.summary(lowTop).contains { $0.contains("at the top") }, "summary names the missing end") }
+
+    // Wording stays goal-neutral
+    let words = (steps(of: Exercise.with(id: Exercise.sickDayID)!) + SickDay.checkSteps.map(\.text)).joined(separator: " ").lowercased()
+    for word in ["feminine", "masculine", "female", "male", "woman", "girl", "boy", "higher voice", "lower voice"] {
+        expect(!words.contains(word), "sick-day wording is goal-neutral (found \"\(word)\")")
     }
 }
 
@@ -587,6 +700,7 @@ func steps(of e: Exercise) -> [String] {
         testExerciseLog()
         testProgression()
         testExercises()
+        testSickDay()
         testRegionalSpelling()
         let r = Results.shared
         print("\n\(r.count - r.failures.count) of \(r.count) checks passed")

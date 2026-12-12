@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thrivestorm2.voicemapper.VoiceModel
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.GoalRange
 import com.thrivestorm2.voicemapper.core.analysis.HeatmapBinner
 import com.thrivestorm2.voicemapper.core.analysis.HistoryPeriod
@@ -63,6 +66,9 @@ fun LiveScreen(model: VoiceModel, requestMic: (() -> Unit) -> Unit) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         model.restUntil?.let { RestBanner(it) { model.endRest() } }
+        if (prefs.sick) Text("Sick day mode: readings can be off while you're unwell, and this session stays out of your trends.",
+            Modifier.fillMaxWidth().background(Accent.copy(alpha = 0.12f), RoundedCornerShape(10.dp)).padding(8.dp),
+            style = MaterialTheme.typography.bodySmall)
         if (hearing && bluetooth && !bannerDismissed) BluetoothBanner { model.audio.dismissBluetoothBanner() }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         PitchLabel(pitch, listening, prefs.goal)
@@ -77,7 +83,7 @@ fun LiveScreen(model: VoiceModel, requestMic: (() -> Unit) -> Unit) {
             prefs.historyPeriod = it.name
         }
         Box {
-            VoiceQualityPanel(if (listening) quality else null, model.health, (model.todaySeconds / 60).toInt(), prefs.capMinutes,
+            VoiceQualityPanel(if (listening) quality else null, model.health, (model.todaySeconds / 60).toInt(), SickDay.cap(prefs.capMinutes, prefs.sickSince),
                 Modifier.alpha(if (noisy) 0f else 1f))
             if (noisy) NoiseBanner(compact = true)
         }

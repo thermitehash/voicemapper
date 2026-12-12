@@ -15,6 +15,9 @@ final class SessionRecorder {
 
     /// Just-saved session with a lot of background noise, awaiting Keep/Delete.
     var noisySession: PracticeSession?
+    /// Just-saved session whose clarity and steadiness sat well off the
+    /// baseline, asking "Is your voice under the weather?" (S20). Only asks.
+    var sickPromptSession: PracticeSession?
 
     @ObservationIgnored private let audio: AudioEngine
     @ObservationIgnored private let context: ModelContext
@@ -22,6 +25,8 @@ final class SessionRecorder {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     @ObservationIgnored private var start: Date?
+    /// Sick day mode was on when this session began: the session is tagged sick.
+    @ObservationIgnored private var sickAtStart = false
     @ObservationIgnored private var hz: [Double] = []
     @ObservationIgnored private var noisyTicks = 0
     @ObservationIgnored private var scores: [Double] = []
@@ -69,10 +74,14 @@ final class SessionRecorder {
 
     private func begin() {
         start = .now
+        sickAtStart = SickDay.isOnNow()
         let baseline = try? context.fetch(FetchDescriptor<Baseline>()).first
         let defaults = UserDefaults.standard
         let goal = GoalRange(low: defaults.integer(forKey: GoalRange.lowKey), high: defaults.integer(forKey: GoalRange.highKey))
-        strain.beginSession(priorToday: practicedToday(), baseline: baseline?.quality,
+        // While sick, strain is judged against the first minute of today's
+        // voice, not the healthy baseline: a cold alone shouldn't set off
+        // alerts, but getting worse during practice still does.
+        strain.beginSession(priorToday: practicedToday(), baseline: sickAtStart ? nil : baseline?.quality,
                             topHz: StrainGuard.comfortableTop(baselineHz: baseline?.medianHz, goal: goal))
     }
 
@@ -90,7 +99,7 @@ final class SessionRecorder {
                 strain.endSession()
                 strain.setToday(practicedToday())
             }
-            start = nil; hz = []; noisyTicks = 0; scores = []; qualities = []; cells = [:]
+            start = nil; hz = []; noisyTicks = 0; scores = []; qualities = []; cells = [:]; sickAtStart = false
         }
         guard let start else { return }
         let voiced = Double(hz.count) * Self.tick
@@ -101,6 +110,7 @@ final class SessionRecorder {
             medianHz: med, p10Hz: lo, p90Hz: hi, medianResonance: median(scores))
         session.quality = QualitySummary(qualities)
         session.noisyShare = Double(noisyTicks) / Double(hz.count)
+        session.sick = sickAtStart
         context.insert(session)
         for (midi, bins) in cells {
             for (bin, seconds) in bins {
@@ -109,6 +119,33 @@ final class SessionRecorder {
         }
         try? context.save()
         if session.noisyShare ?? 0 >= Self.noisyPromptShare { noisySession = session }
+        let defaults = UserDefaults.standard
+        let baseline = try? context.fetch(FetchDescriptor<Baseline>()).first
+        if SickDay.suggests(session: session.quality, voicedSeconds: voiced, noisyShare: session.noisyShare,
+                            baseline: baseline?.quality, sickSince: defaults.double(forKey: SickDay.sinceKey),
+                            lastPromptDay: defaults.double(forKey: SickDay.promptedKey)) {
+            defaults.set(Calendar.current.startOfDay(for: .now).timeIntervalSince1970, forKey: SickDay.promptedKey)
+            sickPromptSession = session
+        }
+    }
+
+    // MARK: - Sick days (S20)
+
+    /// Tags a session, and the exercises done during it, as sick (or not).
+    /// Sick sessions stay out of trends, the heat map and progression.
+    func setSick(_ session: PracticeSession, _ sick: Bool) {
+        session.sick = sick
+        let from = session.start, to = session.start.addingTimeInterval(session.duration)
+        let during = FetchDescriptor<ExerciseResult>(predicate: #Predicate { $0.date >= from && $0.date <= to })
+        for r in (try? context.fetch(during)) ?? [] { r.sick = sick }
+        try? context.save()
+    }
+
+    /// "Turn on sick day mode" on the prompt: starts it from that session.
+    func acceptSickPrompt(_ session: PracticeSession) {
+        sickPromptSession = nil
+        SickDay.start(at: session.start)
+        setSick(session, true)
     }
 
     /// Settings ▸ Delete all data: drops the open session and every stored
@@ -117,6 +154,7 @@ final class SessionRecorder {
         start = nil; hz = []; noisyTicks = 0; scores = []; qualities = []; cells = [:]
         strain.endSession()
         noisySession = nil
+        sickPromptSession = nil
         try? context.delete(model: GridCellCount.self)
         try? context.delete(model: PracticeSession.self)
         try? context.delete(model: Baseline.self)
@@ -131,6 +169,7 @@ final class SessionRecorder {
     /// Deletes a saved session (swipe in History, or Delete on the noise prompt).
     func delete(_ session: PracticeSession) {
         if noisySession == session { noisySession = nil }
+        if sickPromptSession == session { sickPromptSession = nil }
         context.delete(session)
         try? context.save()
         if start == nil { strain.setToday(practicedToday()) }

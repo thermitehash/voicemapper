@@ -97,6 +97,15 @@ enum Progression {
         var holdStep: Int
         var capMinutes: Int
         var calendar: Calendar = .current
+
+        /// Sick-day sessions and exercises left out: a cold shouldn't count
+        /// for or against moving on (S20, docs/SICK_DAYS.md).
+        var withoutSickDays: Input {
+            var copy = self
+            copy.sessions = sessions.filter { !$0.sick }
+            copy.results = results.filter { !$0.sick }
+            return copy
+        }
     }
 
     struct Status {
@@ -110,7 +119,8 @@ enum Progression {
         return Status(criteria: c, ready: input.stage.next != nil && !c.isEmpty && c.allSatisfy(\.met))
     }
 
-    static func criteria(_ i: Input) -> [Criterion] {
+    static func criteria(_ input: Input) -> [Criterion] {
+        let i = input.withoutSickDays
         var list: [Criterion] = []
         let days = practiceDays(i, since: i.stageStart)
 
@@ -227,7 +237,8 @@ enum Progression {
 
     /// The step after recording a hold result: 1 semitone towards the goal
     /// once the current step has passed on `passesPerStep` separate days.
-    static func nextHoldStep(_ i: Input) -> Int {
+    static func nextHoldStep(_ input: Input) -> Int {
+        let i = input.withoutSickDays
         let step = currentHoldStep(stored: i.holdStep, goal: i.goal, baselineHz: i.baselineHz)
         let final = finalHoldStep(goal: i.goal, baselineHz: i.baselineHz)
         guard step != final, holdPassDays(i, at: step) >= passesPerStep else { return step }
@@ -237,7 +248,7 @@ enum Progression {
     /// Separate days the hold drill was passed (no strain) at `step`.
     static func holdPassDays(_ i: Input, at step: Int) -> Int {
         dayCount(i, results: i.results.filter {
-            $0.exerciseID == Exercise.holdID && $0.passed && $0.targetMidi == step && within(i, $0.date)
+            $0.exerciseID == Exercise.holdID && $0.passed && !$0.sick && $0.targetMidi == step && within(i, $0.date)
         })
     }
 

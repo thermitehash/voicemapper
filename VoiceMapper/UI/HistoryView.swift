@@ -13,6 +13,7 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             let sessions = HeatmapBinner.sessions(allSessions, in: period)
+            let listed = HeatmapBinner.sessions(allSessions, in: period, includeSick: true)
             let markers = stageMarkers(for: sessions)
             // A List (not a ScrollView) so session rows can be swiped to delete.
             List {
@@ -22,13 +23,18 @@ struct HistoryView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    if sessions.isEmpty {
+                    if listed.count > sessions.count {
+                        Label("\(listed.count - sessions.count) sick-day session\(listed.count - sessions.count == 1 ? "" : "s") left out of the charts and heat map.",
+                              systemImage: "cup.and.saucer")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if sessions.isEmpty && listed.isEmpty {
                         ContentUnavailableView("No sessions yet",
                                                systemImage: "chart.xyaxis.line",
                                                description: Text(regional: allSessions.isEmpty
                                                     ? "Practise on the Live tab and your sessions will appear here." // regional
                                                     : "Nothing recorded in this period. Try a longer one."))
-                    } else {
+                    } else if !sessions.isEmpty {
                         heatMap(sessions)
                         chart("Median pitch (Hz)", sessions: sessions, markers: markers) { $0.medianHz }
                         chart("Resonance score", sessions: sessions.filter { $0.medianResonance != nil },
@@ -39,7 +45,7 @@ struct HistoryView: View {
                 .listRowSeparator(.hidden)
                 .padding(.vertical, 6)
 
-                if !sessions.isEmpty { sessionList(sessions) }
+                if !listed.isEmpty { sessionList(listed) }
             }
             .listStyle(.plain)
             .navigationTitle("History")
@@ -154,6 +160,11 @@ struct HistoryView: View {
                         .frame(width: 8, height: 28)
                         .accessibilityLabel(blend.map(VoicePerception.description) ?? "No resonance data")
                     Text(s.start.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+                    if s.sick {
+                        Image(systemName: "cup.and.saucer.fill")
+                            .font(.caption).foregroundStyle(.blue)
+                            .accessibilityLabel("Sick day")
+                    }
                     if (s.noisyShare ?? 0) >= SessionRecorder.noisyPromptShare {
                         Image(systemName: "speaker.wave.3.fill")
                             .font(.caption).foregroundStyle(.orange)
@@ -169,12 +180,18 @@ struct HistoryView: View {
                 .swipeActions {
                     Button("Delete", systemImage: "trash", role: .destructive) { recorder.delete(s) }
                 }
+                .swipeActions(edge: .leading) {
+                    Button(s.sick ? "Not sick" : "Sick day", systemImage: "cup.and.saucer") {
+                        recorder.setSick(s, !s.sick)
+                    }
+                    .tint(.blue)
+                }
             }
         } header: {
             Text("Sessions").font(.headline).foregroundStyle(.primary)
         } footer: {
             // Text(regional:) takes a String, so the icon goes in the outer Text.
-            Text("\(Text(regional: "The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Swipe left on a session to delete it.")) \(Image(systemName: "speaker.wave.3.fill")) marks a noisy session.")
+            Text("\(Text(regional: "The colour stripe shows how the whole session typically reads, using every pitch and resonance moment: blue masculine, purple androgynous, pink feminine, with shades in between. It's a typical-listener estimate, not a verdict. Columns: date, length, median note, resonance score. Swipe left on a session to delete it.")) \(Image(systemName: "speaker.wave.3.fill")) marks a noisy session. \(Image(systemName: "cup.and.saucer.fill")) marks a sick day, left out of the charts and your stage; swipe right to mark or unmark one.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -2,6 +2,7 @@ package com.thrivestorm2.voicemapper.core
 
 import com.thrivestorm2.voicemapper.core.analysis.Exercise
 import com.thrivestorm2.voicemapper.core.analysis.RainbowPassage
+import com.thrivestorm2.voicemapper.core.analysis.SickDay
 import com.thrivestorm2.voicemapper.core.analysis.Stage
 import org.junit.Test
 import java.io.File
@@ -41,6 +42,21 @@ class ParityTest {
         val swiftExercises = Regex("\\n\\s+Exercise\\(\\n").findAll(src).count()
         c.expect(swiftExercises == Exercise.all.size) { "iOS has $swiftExercises exercises, Android ${Exercise.all.size}" }
         c.expect(literal(RainbowPassage.TEXT) in src, "Rainbow Passage text")
+
+        c.group("sick day check and result wording appear verbatim in SickDay.swift")
+        val sick = swift("Analysis/SickDay.swift")
+        for (step in SickDay.checkSteps) {
+            c.expect("Exercise.Step(text: \"${literal(step.text)}\", seconds: ${step.seconds.toInt()})" in sick) {
+                "check step not in Swift: \"${step.text.take(60)}…\""
+            }
+        }
+        for (s in listOf("Your usual practice range (", ") is within reach again.", "Clarity and steadiness are close to your baseline.",
+            "Your voice still sounds less clear or steady than your baseline.", "Record a baseline in Settings to compare clarity next time.",
+            "Ease back in: keep the first day or two short, and stop if anything feels scratchy.",
+            "Give it a few more days of gentle practice before going back to your usual plan.",
+            "There weren't enough sessions from before you were unwell to compare your range with.")) {
+            c.expect(s in sick) { "SickDay.swift no longer contains \"$s\"" }
+        }
         c.finish()
     }
 
@@ -73,6 +89,10 @@ class ParityTest {
             "Analysis/StrainGuard.swift" to listOf("defaultCapMinutes = 30", "healthWindow = 30.0", "healthMinimum = 10.0", "rangeWindow = 60.0",
                 "rangeMinimum = 25.0", "rangeShare = 0.75", "loudWindow = 30.0", "loudMinimum = 12.0", "ref.hnr - 4", "ref.cpp - 4",
                 "max(1.6 * r, r + 0.5)", "max(1.5 * r, r + 2)", "$0.level + 10", "?? -14"),
+            "Analysis/SickDay.swift" to listOf("capMinutes = 10", "longIllnessDays = 14", "hoarsenessWeeks = 4",
+                "promptMinimumVoiced = 30.0", "promptMaxNoisyShare = 0.3", "usualRangeDays = 30", "usualRangeMinimumSessions = 3",
+                "rangeTolerance = 1", "checkMinimumVoiced = 10.0", "s.hnr < b.hnr - 4 || s.cpp < b.cpp - 4",
+                "max(1.6 * r, r + 0.5)", "max(1.5 * r, r + 2)", "percentile(pitchHz, 0.05)", "percentile(pitchHz, 0.95)"),
             "Analysis/Progression.swift" to listOf("safetyWindowDays = 3", "passesPerStep = 2", "passesToMoveOn = 3",
                 "resonanceSecondsPerDay = 120.0", "zoneShare = 0.5", "zoneMinimumSeconds = 300.0", "daysNeeded = 3",
                 "case .foundations: 5", "case .fineTuning: 0", "month >= 12"),

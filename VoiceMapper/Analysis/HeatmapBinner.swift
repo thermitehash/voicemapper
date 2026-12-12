@@ -42,9 +42,12 @@ struct HistoryPoint: Identifiable, Equatable, Sendable {
 }
 
 enum HeatmapBinner {
-    static func sessions(_ all: [PracticeSession], in period: HistoryPeriod, now: Date = .now) -> [PracticeSession] {
-        guard let cutoff = period.cutoff(now: now) else { return all }
-        return all.filter { $0.start >= cutoff }
+    /// Sessions in the period. Sick-day sessions (S20) are left out unless
+    /// asked for, so a cold doesn't show up as a trend in the charts or heat map.
+    static func sessions(_ all: [PracticeSession], in period: HistoryPeriod, now: Date = .now,
+                         includeSick: Bool = false) -> [PracticeSession] {
+        let cutoff = period.cutoff(now: now) ?? .distantPast
+        return all.filter { $0.start >= cutoff && (includeSick || !$0.sick) }
     }
 
     /// Sums voiced time per cell across sessions.

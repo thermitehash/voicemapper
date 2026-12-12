@@ -21,6 +21,7 @@ Every exercise in `Analysis/Exercises.swift` has a `basis` (strength, one line, 
 | Reading: Rainbow Passage | 5, 6 | Recognised clinical practice | Standard passage (Fairbanks 1960); reading is the step between phrases and conversation. |
 | Intonation (new) | 5 | Research-supported (perception) | More upward glides and a wider semitone range linked with female perception (Hancock, Colton & Douglas 2014). Other studies found narrower ranges read as more feminine (Owen & Hancock 2010, via Davies et al. 2015). The app records the range but sets no target. |
 | Lighter ↔ heavier (new) | 6 | **Limited research** | "Vocal weight" is mainly a voice-training idea. A model study found spectral shape has a moderate effect on gender perception (Zhang, Zhang & Kreiman 2022). Breathiness findings are mixed (Leung, Oates & Chan 2018). No drill has been tested directly. The instructions warn never to press or squeeze. |
+| Gentle voice for sick days (S20) | none (sick day mode only) | Recognised clinical practice | Straw phonation and soft hums as SOVT work (Titze 2006; Kapsner-Smith et al. 2015), hydration (Hartley & Thibeault 2014). No study has tested training during a cold, and the app says so. Hoarseness past 4 weeks, or red flags, should see a doctor (Stachler et al. 2018). See `docs/SICK_DAYS.md`. |
 | Cool-down | all | **Limited research** | Singers report benefit, but objective measures haven't shown a clear effect (Ragan 2016). It uses the same SOVT sounds as the warm-up. |
 
 ## Who was studied (S19)
@@ -39,6 +40,8 @@ The in-app notes now name the group each study covered, following the data rule 
 | Yiu, Lo & Barrett 2017 | Review of resonant voice therapy for voice disorders |
 | Titze 2006; Boone & McFarlane 1993 | Theory and critical reviews, no study group |
 | Ragan 2016 | Singers |
+| Hartley & Thibeault 2014 | Review of hydration studies, mostly healthy adults |
+| Stachler et al. 2018 | Clinical practice guideline for adults with hoarseness |
 | Zhang, Zhang & Kreiman 2022 | Computer voice model |
 
 **What this means for the main audience (trans women, see `CLAUDE.md`):**

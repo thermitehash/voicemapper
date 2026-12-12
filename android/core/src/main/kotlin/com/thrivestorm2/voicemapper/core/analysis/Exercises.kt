@@ -34,6 +34,8 @@ data class Exercise(
 
     val isWarmUp get() = id == WARM_UP_ID
     val isCoolDown get() = id == COOL_DOWN_ID
+    /** The sick-day exercise (S20) belongs to no stage: it's only planned in sick day mode. */
+    val isSickDay get() = id == SICK_DAY_ID
 
     /** Rough length, for the list and the daily plan. */
     val minutes: Int get() {
@@ -59,6 +61,8 @@ data class Exercise(
         const val BOONE_1993 = "Boone, D. R., & McFarlane, S. C. (1993). A critical view of the yawn-sigh as a voice therapy technique. Journal of Voice, 7(1), 75–80."
         const val RAGAN_2016 = "Ragan, K. (2016). The impact of vocal cool-down exercises: A subjective study of singers' and listeners' perceptions. Journal of Voice, 30(6), 764.e1–764.e9."
         const val ZHANG_2022 = "Zhang, Z., Zhang, J., & Kreiman, J. (2022). Effects of laryngeal manipulations on voice gender perception. Proc. Interspeech 2022, 1856–1860."
+        const val HARTLEY_2014 = "Hartley, N. A., & Thibeault, S. L. (2014). Systemic hydration: Relating science to clinical practice in vocal health. Journal of Voice, 28(5), 652.e1–652.e20."
+        const val STACHLER_2018 = "Stachler, R. J., Francis, D. O., Schwartz, S. R., et al. (2018). Clinical practice guideline: Hoarseness (dysphonia) (update). Otolaryngology–Head and Neck Surgery, 158(1_suppl), S1–S42."
         const val FAIRBANKS_1960 = "Fairbanks, G. (1960). Voice and Articulation Drillbook (2nd ed.). Harper & Row."
     }
 
@@ -68,6 +72,7 @@ data class Exercise(
         const val HOLD_ID = "hold"
         const val READING_ID = "reading"
         const val INTONATION_ID = "intonation"
+        const val SICK_DAY_ID = "sickday"
 
         fun with(id: String): Exercise? = all.firstOrNull { it.id == id }
 
@@ -208,6 +213,21 @@ data class Exercise(
                 Basis(Basis.Strength.LIMITED,
                     "Vocal weight is mostly a voice-training idea. A computer-model study suggests that voice quality (spectral shape) affects gender perception alongside pitch, and a review found mixed results for breathiness. No study has tested a weight drill directly. Never press or squeeze to get a heavier sound.",
                     listOf(Source.ZHANG_2022, Source.LEUNG_2018, Source.DAVIES_2015)),
+            ),
+            Exercise(
+                SICK_DAY_ID, "Gentle voice for sick days", "cup.and.saucer",
+                "Easy straw work and soft hums while you're unwell. No pitch targets.",
+                guided(
+                    "Sip some water. Breathe in through your nose and out slowly through loose lips. No voice yet." to 30,
+                    "Straw phonation: hum gently through a straw on a comfortable note. Keep it quiet and easy." to 45,
+                    "Slide gently through the straw, only as high and low as feels easy today. Don't reach for notes that aren't there." to 45,
+                    "A soft hum on a comfortable note without the straw. If anything scratches or hurts, stop here." to 30,
+                    "That's enough for today. Talk softly and briefly, and keep sipping water." to 20,
+                ),
+                emptySet(),
+                Basis(Basis.Strength.CLINICAL,
+                    "Straw phonation is a semi-occluded vocal tract exercise: it lets the vocal folds vibrate with less effort and collision. A trial in adults with voice problems found this kind of practice helped. Staying well hydrated makes the voice easier to start. No study has tested voice training during a cold, so this keeps your voice moving gently rather than training it. A clinical guideline advises seeing a doctor if hoarseness lasts more than 4 weeks, or sooner with pain, trouble breathing or swallowing, or coughing up blood.",
+                    listOf(Source.TITZE_2006, Source.KAPSNER_SMITH_2015, Source.HARTLEY_2014, Source.STACHLER_2018)),
             ),
             Exercise(
                 COOL_DOWN_ID, "Cool-down", "moon.stars",

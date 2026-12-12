@@ -73,6 +73,10 @@ struct Exercise: Identifiable, Hashable, Sendable {
     static let holdID = "hold"
     static let readingID = "reading"
     static let intonationID = "intonation"
+    static let sickDayID = "sickday"
+
+    /// The sick-day exercise (S20) belongs to no stage: it's only planned in sick day mode.
+    var isSickDay: Bool { id == Self.sickDayID }
 
     static func with(id: String) -> Exercise? { all.first { $0.id == id } }
 
@@ -93,6 +97,8 @@ struct Exercise: Identifiable, Hashable, Sendable {
         static let boone1993 = "Boone, D. R., & McFarlane, S. C. (1993). A critical view of the yawn-sigh as a voice therapy technique. Journal of Voice, 7(1), 75–80."
         static let ragan2016 = "Ragan, K. (2016). The impact of vocal cool-down exercises: A subjective study of singers' and listeners' perceptions. Journal of Voice, 30(6), 764.e1–764.e9."
         static let zhang2022 = "Zhang, Z., Zhang, J., & Kreiman, J. (2022). Effects of laryngeal manipulations on voice gender perception. Proc. Interspeech 2022, 1856–1860."
+        static let hartley2014 = "Hartley, N. A., & Thibeault, S. L. (2014). Systemic hydration: Relating science to clinical practice in vocal health. Journal of Voice, 28(5), 652.e1–652.e20."
+        static let stachler2018 = "Stachler, R. J., Francis, D. O., Schwartz, S. R., et al. (2018). Clinical practice guideline: Hoarseness (dysphonia) (update). Otolaryngology–Head and Neck Surgery, 158(1_suppl), S1–S42."
         static let fairbanks1960 = "Fairbanks, G. (1960). Voice and Articulation Drillbook (2nd ed.). Harper & Row."
     }
 
@@ -233,6 +239,21 @@ struct Exercise: Identifiable, Hashable, Sendable {
                 strength: .limited,
                 summary: "Vocal weight is mostly a voice-training idea. A computer-model study suggests that voice quality (spectral shape) affects gender perception alongside pitch, and a review found mixed results for breathiness. No study has tested a weight drill directly. Never press or squeeze to get a heavier sound.",
                 citations: [Source.zhang2022, Source.leung2018, Source.davies2015])),
+        Exercise(
+            id: sickDayID, title: "Gentle voice for sick days", symbol: "cup.and.saucer",
+            summary: "Easy straw work and soft hums while you're unwell. No pitch targets.",
+            kind: .guided([
+                Step(text: "Sip some water. Breathe in through your nose and out slowly through loose lips. No voice yet.", seconds: 30),
+                Step(text: "Straw phonation: hum gently through a straw on a comfortable note. Keep it quiet and easy.", seconds: 45),
+                Step(text: "Slide gently through the straw, only as high and low as feels easy today. Don't reach for notes that aren't there.", seconds: 45),
+                Step(text: "A soft hum on a comfortable note without the straw. If anything scratches or hurts, stop here.", seconds: 30),
+                Step(text: "That's enough for today. Talk softly and briefly, and keep sipping water.", seconds: 20),
+            ]),
+            stages: [],
+            basis: Basis(
+                strength: .clinical,
+                summary: "Straw phonation is a semi-occluded vocal tract exercise: it lets the vocal folds vibrate with less effort and collision. A trial in adults with voice problems found this kind of practice helped. Staying well hydrated makes the voice easier to start. No study has tested voice training during a cold, so this keeps your voice moving gently rather than training it. A clinical guideline advises seeing a doctor if hoarseness lasts more than 4 weeks, or sooner with pain, trouble breathing or swallowing, or coughing up blood.",
+                citations: [Source.titze2006, Source.kapsnerSmith2015, Source.hartley2014, Source.stachler2018])),
         Exercise(
             id: coolDownID, title: "Cool-down", symbol: "moon.stars",
             summary: "Gentle downward hums and trills to finish.",

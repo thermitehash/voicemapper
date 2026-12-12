@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage(StrainGuard.alertsKey) private var strainAlerts = true
     @AppStorage(StrainGuard.capKey) private var capMinutes = StrainGuard.defaultCapMinutes
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
+    @AppStorage(SickDay.sinceKey) private var sickSince = 0.0
     @AppStorage(Palette.key) private var colourBlind = false
     @AppStorage(GoalRange.lowKey) private var goalLow = 0
     @AppStorage(GoalRange.highKey) private var goalHigh = 0
@@ -58,6 +59,14 @@ struct SettingsView: View {
                     Text("Safety")
                 } footer: {
                     Text(regional: "Strain alerts compare clarity, steadiness, pitch and loudness against your baseline (or the first minute of a session) and suggest a rest. They're an estimate, not a diagnosis: if you have pain or lasting hoarseness, see a speech-language pathologist.")
+                }
+                Section {
+                    Toggle(isOn: Binding(get: { SickDay.isOn(sickSince) },
+                                         set: { $0 ? SickDay.start() : SickDay.end() })) {
+                        Label("Sick day mode", systemImage: "cup.and.saucer")
+                    }
+                } footer: {
+                    Text("For colds and sore throats: gentle exercises with no pitch targets, a \(SickDay.capMinutes)-minute cap, and strain checked against today's voice instead of your baseline. Sick-day sessions stay out of your trends and stage. Turn it off from the Exercises tab after a quick voice check, or here.")
                 }
                 Section {
                     Toggle(isOn: $colourBlind) { Text(regional: "Colour-blind palette") }
@@ -137,6 +146,8 @@ struct ResearchSourcesView: View {
                use: "Why pitch is only part of it: resonance and intonation matter too."),
         Source(citation: "de Cheveigné, A., & Kawahara, H. (2002). YIN, a fundamental frequency estimator for speech and music. Journal of the Acoustical Society of America, 111(4), 1917–1930.",
                use: "Pitch detection."),
+        Source(citation: "Stachler, R. J., Francis, D. O., Schwartz, S. R., et al. (2018). Clinical practice guideline: Hoarseness (dysphonia) (update). Otolaryngology–Head and Neck Surgery, 158(1_suppl), S1–S42.",
+               use: "Sick day mode: when lasting hoarseness should be checked by a doctor."),
         Source(citation: "Fairbanks, G. (1960). Voice and Articulation Drillbook (2nd ed.). Harper & Row.",
                use: "The Rainbow Passage used for the baseline and reading exercise."),
     ]

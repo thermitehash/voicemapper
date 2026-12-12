@@ -63,9 +63,11 @@ final class StrainGuard {
     /// compares it before and after, so a pass means no strain was seen.
     private(set) var strainSignals = 0
 
+    /// The user's cap, or the shorter sick-day cap while sick day mode is on.
     var capMinutes: Int {
         let v = UserDefaults.standard.integer(forKey: Self.capKey)
-        return v > 0 ? v : Self.defaultCapMinutes
+        return SickDay.cap(normal: v > 0 ? v : Self.defaultCapMinutes,
+                           since: UserDefaults.standard.double(forKey: SickDay.sinceKey))
     }
 
     private var alertsEnabled: Bool {

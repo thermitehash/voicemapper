@@ -14,11 +14,13 @@ struct ExercisesView: View {
     @AppStorage(GoalRange.highKey) private var goalHigh = 0
     @AppStorage(ResonanceGoal.lowKey) private var resLow = 0.0
     @AppStorage(ResonanceGoal.highKey) private var resHigh = 0.0
+    @AppStorage(SickDay.sinceKey) private var sickSince = 0.0
     @Query(sort: \PracticeSession.start) private var sessions: [PracticeSession]
     @Query(sort: \ExerciseResult.date) private var results: [ExerciseResult]
     @Query private var strainEvents: [StrainEvent]
     @Query private var baselines: [Baseline]
     @State private var path = Self.initialPath
+    @State private var checkingRecovery = false
 
     /// Debug builds accept `-debugExercise hold` (an exercise id) to open it directly.
     private static var initialPath: [Exercise] {
@@ -33,6 +35,8 @@ struct ExercisesView: View {
     private var done: Set<String> { ExerciseLog.done(in: log) }
     private var todayMinutes: Int { Int(strain.todaySeconds / 60) }
     private var currentStage: Stage { Progression.stage(stored: stage) }
+    private var sick: Bool { SickDay.isOn(sickSince) }
+    private var cap: Int { SickDay.cap(normal: capMinutes, since: sickSince) }
 
     private var status: Progression.Status {
         Progression.status(Progression.Input(
@@ -46,7 +50,8 @@ struct ExercisesView: View {
     }
 
     private var plan: Progression.Plan {
-        Progression.plan(stage: currentStage, remainingMinutes: capMinutes - todayMinutes)
+        sick ? SickDay.plan(remainingMinutes: cap - todayMinutes)
+            : Progression.plan(stage: currentStage, remainingMinutes: cap - todayMinutes)
     }
 
     var body: some View {
@@ -57,19 +62,29 @@ struct ExercisesView: View {
                         HStack {
                             Text("Today")
                             Spacer()
-                            Text("\(todayMinutes) / \(capMinutes) min").monospacedDigit()
+                            Text("\(todayMinutes) / \(cap) min").monospacedDigit()
                         }
-                        ProgressView(value: min(Double(todayMinutes) / Double(max(capMinutes, 1)), 1))
+                        ProgressView(value: min(Double(todayMinutes) / Double(max(cap, 1)), 1))
                     }
                     .accessibilityElement(children: .combine)
                 }
 
-                Section {
-                    StagePathHeader(stage: currentStage, status: status) {
-                        if let next = currentStage.next { Progression.choose(next) }
+                if sick {
+                    Section {
+                        SickDayCard(since: Date(timeIntervalSince1970: sickSince)) {
+                            checkingRecovery = true
+                        }
+                    } footer: {
+                        Text("Your stage (\(currentStage.rawValue): \(currentStage.title)) and hold target are paused, not lost. Sick-day sessions stay out of your trends.")
                     }
-                } footer: {
-                    Text(regional: "Stages are suggestions. You can move to any stage in Settings ▸ Goal. Voice guidelines recommend seeing a speech-language pathologist at least once before changing your voice on your own.")
+                } else {
+                    Section {
+                        StagePathHeader(stage: currentStage, status: status) {
+                            if let next = currentStage.next { Progression.choose(next) }
+                        }
+                    } footer: {
+                        Text(regional: "Stages are suggestions. You can move to any stage in Settings ▸ Goal. Voice guidelines recommend seeing a speech-language pathologist at least once before changing your voice on your own.")
+                    }
                 }
 
                 Section {
@@ -82,15 +97,27 @@ struct ExercisesView: View {
                             NavigationLink(value: item.exercise) {
                                 ExerciseRow(exercise: item.exercise, isDone: done.contains(item.exercise.id),
                                             needsWarmUp: !done.contains(Exercise.warmUpID),
-                                            role: item.role)
+                                            role: item.role, sick: sick)
                             }
                         }
                     }
                 } header: {
-                    Text("Today's plan")
+                    Text(sick ? "Today's plan (sick day)" : "Today's plan")
                 } footer: {
                     if plan.trimmed && !plan.items.isEmpty {
                         Text("Shortened to fit what's left of your daily cap.")
+                    }
+                }
+
+                if !sick {
+                    Section {
+                        Button {
+                            SickDay.start()
+                        } label: {
+                            Label("Under the weather? Turn on sick day mode", systemImage: "cup.and.saucer")
+                        }
+                    } footer: {
+                        Text("For colds, sore throats and blocked noses: gentle exercises, no pitch targets, a \(SickDay.capMinutes)-minute cap, and these days kept out of your trends and stage.")
                     }
                 }
 
@@ -98,17 +125,19 @@ struct ExercisesView: View {
                     ForEach(Exercise.all) { exercise in
                         NavigationLink(value: exercise) {
                             ExerciseRow(exercise: exercise, isDone: done.contains(exercise.id),
-                                        needsWarmUp: !done.contains(Exercise.warmUpID))
+                                        needsWarmUp: !done.contains(Exercise.warmUpID), sick: sick)
                         }
                     }
                 } header: {
                     Text("All exercises")
                 } footer: {
-                    Text("Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
+                    Text(sick ? "While you're unwell, today's plan is enough. Anything else here is optional: go easy, and stop if anything hurts or feels scratchy."
+                         : "Stop if anything hurts or feels scratchy. Strain alerts and your daily cap stay on during exercises.")
                 }
             }
             .navigationTitle("Exercises")
             .navigationDestination(for: Exercise.self) { ExerciseRunView(exercise: $0) }
+            .sheet(isPresented: $checkingRecovery) { RecoveryCheckView() }
         }
     }
 }
@@ -118,6 +147,8 @@ private struct ExerciseRow: View {
     let isDone: Bool
     let needsWarmUp: Bool
     var role: Progression.PlanItem.Role?
+    /// Sick day mode: the warm-up isn't required, the gentle exercise replaces it.
+    var sick = false
 
     private var roleLabel: String? {
         switch role {
@@ -132,8 +163,8 @@ private struct ExerciseRow: View {
                 .frame(width: 28)
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.title + (exercise.isWarmUp ? " (required)" : ""))
-                    .font(.body.weight(exercise.isWarmUp && needsWarmUp ? .semibold : .regular))
+                Text(exercise.title + (exercise.isWarmUp && !sick ? " (required)" : ""))
+                    .font(.body.weight(exercise.isWarmUp && needsWarmUp && !sick ? .semibold : .regular))
                 Text(regional: roleLabel.map { "\($0) · \(exercise.summary)" } ?? exercise.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
