@@ -576,7 +576,7 @@ class MappingTest {
         for (region in listOf("US", "CA", "GB", "AU", "NZ", "IS", null))
             c.expect(r.directory(region).url.startsWith("https://"), "directory link for ${region ?: "unknown"}")
 
-        val british = Regex("\\b([Pp]ractis|[Cc]olour|[Cc]entre|[Rr]ecognis|[Gg]rey\\b|[Mm]um\\b|speech-language patholog)")
+        val british = Regex("\\b([Pp]ractis|[Cc]olour|[Aa]nalys(e|ed|es|ing)\\b|[Oo]rganis|[Pp]ersonalis|[Rr]ealis|[Ss]ummaris|[Mm]inimis|[Aa]pologis|[Cc]entre|[Rr]ecognis|[Gg]rey\\b|[Mm]um\\b|speech-language patholog)")
         val texts = Exercise.all.flatMap { e ->
             listOf(e.title, e.summary, e.basis.summary, e.basis.strength.label) + ((e.kind as? Exercise.Kind.Guided)?.steps?.map { it.text } ?: emptyList())
         } + RainbowPassage.TEXT

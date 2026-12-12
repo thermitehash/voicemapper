@@ -76,7 +76,7 @@ struct OnboardingView: View {
 
     private var microphone: some View {
         page(symbol: "mic", title: "Microphone") {
-            Text("VoiceMapper listens to your voice to measure pitch and resonance. Audio is analysed as you speak and never stored.")
+            Text(regional: "VoiceMapper listens to your voice to measure pitch and resonance. Audio is analysed as you speak and never stored.")
             switch audio.micPermission {
             case .granted:
                 Label("Microphone access is on", systemImage: "checkmark.circle.fill")

@@ -71,7 +71,7 @@ fun OnboardingScreen(model: VoiceModel, requestMic: (() -> Unit) -> Unit) {
                     Text("Working with a voice therapist who specialises in gender-affirming voice care is the safest way to train. Settings has a link to help you find one.")
                 }
                 2 -> Page(Icons.Outlined.Mic, "Microphone") {
-                    Text("VoiceMapper listens to your voice to measure pitch and resonance. Audio is analysed as you speak and never stored.")
+                    Text(rs("VoiceMapper listens to your voice to measure pitch and resonance. Audio is analysed as you speak and never stored."))
                     if (micGranted) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.CheckCircle, null, tint = Green); Text("Microphone access is on")
                     } else OutlinedButton(onClick = { requestMic { micGranted = true } }) { Icon(Icons.Outlined.Mic, null); Text("  Allow microphone") }
