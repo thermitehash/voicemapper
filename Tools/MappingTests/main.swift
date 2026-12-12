@@ -724,7 +724,7 @@ func steps(of e: Exercise) -> [String] {
            "whole words only")
 
     // Every exercise and stage string comes out free of British forms for US users.
-    let british = try! NSRegularExpression(pattern: "\\b([Pp]ractis|[Cc]olour|[Cc]entre|[Rr]ecognis|[Gg]rey\\b|[Mm]um\\b|speech-language patholog)")
+    let british = try! NSRegularExpression(pattern: "\\b([Pp]ractis|[Cc]olour|[Aa]nalys(e|ed|es|ing)\\b|[Oo]rganis|[Pp]ersonalis|[Rr]ealis|[Ss]ummaris|[Mm]inimis|[Aa]pologis|[Cc]entre|[Rr]ecognis|[Gg]rey\\b|[Mm]um\\b|speech-language patholog)")
     var texts = Exercise.all.flatMap { [$0.title, $0.summary, $0.basis.summary, $0.basis.strength.label] + steps(of: $0) }
     texts.append(RainbowPassage.text)
     for t in texts {

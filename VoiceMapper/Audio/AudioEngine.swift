@@ -22,6 +22,16 @@ final class AudioEngine {
     /// Longest delay offered for delayed-feedback drills.
     static let maxDelayMs: Double = 500
 
+    #if DEBUG
+    /// Screenshot helper (`DebugSeed`): a fixed reading, as if voicing.
+    func debugShowReading(pitch: PitchReading, resonance: ResonanceReading, quality: VoiceQuality) {
+        self.pitch = pitch
+        self.resonance = resonance
+        self.quality = quality
+        isListening = true
+    }
+    #endif
+
     private(set) var micPermission: MicPermission = .undetermined
     private(set) var isHearingYourself = false
     /// Mic capture for pitch analysis is on (the Listen button). Hear-yourself
