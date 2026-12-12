@@ -62,6 +62,11 @@ enum Progression {
     static let zoneShare = 0.5
     static let zoneMinimumSeconds = 300.0
     static let daysNeeded = 3
+    /// Practice days the zone share looks back over (stage 4). Practice days,
+    /// not calendar days, so a break doesn't empty the measure.
+    static let recentPracticeDays = 7
+    /// Practice days in stage 6 for its "keeping it steady" check.
+    static let fineTuningDays = 12
 
     static let resonanceExerciseIDs: Set<String> = ["forwardback", "vowels"]
     static let combiningExerciseIDs: Set<String> = ["hold", "vowels", "phrases"]
@@ -162,14 +167,14 @@ enum Progression {
 
         case .combining:
             list.append(minimumDays(i, days))
-            if let share = zoneShareLastWeek(i) {
-                list.append(.init(text: "Time inside your goal zone this week: \(Int((share * 100).rounded()))% (aim for 50%)",
+            if let share = zoneShareRecent(i) {
+                list.append(.init(text: "Time inside your goal zone over your last \(recentPracticeDays) practice days: \(Int((share * 100).rounded()))% (aim for 50%)",
                                   met: share >= zoneShare))
             } else if i.goal == nil && i.resonanceGoal == nil {
                 let n = exerciseDays(i, ids: combiningExerciseIDs)
                 list.append(.init(text: "Combining exercises on \(min(n, daysNeeded)) of \(daysNeeded) days", met: n >= daysNeeded))
             } else {
-                list.append(.init(text: "Practise 5+ minutes this week so the heat map can measure time in your goal zone", met: false))
+                list.append(.init(text: "Practise 5+ minutes so the heat map can measure time in your goal zone", met: false))
             }
 
         case .speech:
@@ -188,9 +193,11 @@ enum Progression {
             list.append(.init(text: "Intonation exercise on \(min(n, daysNeeded)) of \(daysNeeded) days", met: n >= daysNeeded))
 
         case .fineTuning:
-            let start = i.calendar.date(byAdding: .day, value: -27, to: i.calendar.startOfDay(for: i.now))!
-            let month = practiceDays(i, since: start).count
-            list.append(.init(text: "Practised on \(month) of the last 28 days", met: month >= 12))
+            // Counted in the stage, not over the last few weeks, so time away
+            // never takes anything back (docs/LONG_BREAKS.md).
+            let n = days.count
+            list.append(.init(text: "Practised on \(min(n, fineTuningDays)) of \(fineTuningDays) days in this stage",
+                              met: n >= fineTuningDays))
         }
 
         list.append(contentsOf: safety(i))
@@ -288,10 +295,13 @@ enum Progression {
     }
 
     /// Share of voiced grid time inside the goal zone (pitch and/or resonance
-    /// goal) over the past 7 days; nil without a goal or with too little data.
-    static func zoneShareLastWeek(_ i: Input) -> Double? {
+    /// goal) over the last 7 practice days; nil without a goal or with too
+    /// little data. Practice days rather than calendar days, so time away
+    /// doesn't count against the user (docs/LONG_BREAKS.md).
+    static func zoneShareRecent(_ i: Input) -> Double? {
         guard i.goal != nil || i.resonanceGoal != nil else { return nil }
-        let since = i.calendar.date(byAdding: .day, value: -6, to: i.calendar.startOfDay(for: i.now))!
+        let days = Set(i.sessions.map { i.calendar.startOfDay(for: $0.start) }).sorted().suffix(recentPracticeDays)
+        guard let since = days.first else { return nil }
         var total = 0.0, inside = 0.0
         for s in i.sessions where s.start >= since {
             for cell in s.cells {

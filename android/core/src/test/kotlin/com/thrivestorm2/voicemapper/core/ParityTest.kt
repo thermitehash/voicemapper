@@ -87,15 +87,17 @@ class ParityTest {
                 "case .ambiguous: 160", "case .female: 210", "case .male: 25", "case .ambiguous: 50", "case .female: 72"),
             "Analysis/VoicePerception.swift" to listOf("centerFrequency = 165.0", "pitchSlope = 0.8", "resonanceSlope = 0.06", "ambiguousHalfWidth = 1.1"),
             "Analysis/StrainGuard.swift" to listOf("defaultCapMinutes = 30", "healthWindow = 30.0", "healthMinimum = 10.0", "rangeWindow = 60.0",
-                "rangeMinimum = 25.0", "rangeShare = 0.75", "loudWindow = 30.0", "loudMinimum = 12.0", "ref.hnr - 4", "ref.cpp - 4",
-                "max(1.6 * r, r + 0.5)", "max(1.5 * r, r + 2)", "$0.level + 10", "?? -14"),
+                "rangeMinimum = 25.0", "rangeShare = 0.75", "loudWindow = 30.0", "loudMinimum = 12.0",
+                "Limits(clarityDrop: 4, jitterRatio: 1.6, jitterMargin: 0.5", "shimmerRatio: 1.5, shimmerMargin: 2, loudMargin: 10, loudCeiling: -14)",
+                "Limits(clarityDrop: 3, jitterRatio: 1.4, jitterMargin: 0.4", "shimmerRatio: 1.35, shimmerMargin: 1.5, loudMargin: 8, loudCeiling: -16)"),
+            "Analysis/LongBreak.swift" to listOf("gapDays = 21", "easeInDays = 2", "warmUpStretch = 1.5", "holdShare = 0.7", "pullBack = 1.0 / 3.0"),
             "Analysis/SickDay.swift" to listOf("capMinutes = 10", "longIllnessDays = 14", "hoarsenessWeeks = 4",
                 "promptMinimumVoiced = 30.0", "promptMaxNoisyShare = 0.3", "usualRangeDays = 30", "usualRangeMinimumSessions = 3",
                 "rangeTolerance = 1", "checkMinimumVoiced = 10.0", "s.hnr < b.hnr - 4 || s.cpp < b.cpp - 4",
                 "max(1.6 * r, r + 0.5)", "max(1.5 * r, r + 2)", "percentile(pitchHz, 0.05)", "percentile(pitchHz, 0.95)"),
             "Analysis/Progression.swift" to listOf("safetyWindowDays = 3", "passesPerStep = 2", "passesToMoveOn = 3",
                 "resonanceSecondsPerDay = 120.0", "zoneShare = 0.5", "zoneMinimumSeconds = 300.0", "daysNeeded = 3",
-                "case .foundations: 5", "case .fineTuning: 0", "month >= 12"),
+                "case .foundations: 5", "case .fineTuning: 0", "recentPracticeDays = 7", "fineTuningDays = 12"),
         )
         c.group("tuned constants still present in the Swift sources")
         for ((file, snippets) in expected) {

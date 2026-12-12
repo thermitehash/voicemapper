@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.thrivestorm2.voicemapper.VoiceModel
 import com.thrivestorm2.voicemapper.core.analysis.HeatmapBinner
 import com.thrivestorm2.voicemapper.core.analysis.HistoryPeriod
+import com.thrivestorm2.voicemapper.core.analysis.LongBreak
 import com.thrivestorm2.voicemapper.core.analysis.Note
 import com.thrivestorm2.voicemapper.core.analysis.PracticeSession
 import com.thrivestorm2.voicemapper.core.analysis.Progression
@@ -189,7 +190,9 @@ private fun LineChartCard(title: String, sessions: List<PracticeSession>, marker
                 drawText(measurer.measure("Stage ${m.stage.number}", labelStyle), topLeft = Offset(mx + 2.dp.toPx(), 0f))
             }
             val pts = sorted.zip(values).map { (s, v) -> Offset(x(s.start.toEpochMilli().toDouble()), y(v)) }
-            for (i in 1 until pts.size) drawLine(Accent, pts[i - 1], pts[i], 2.dp.toPx())
+            // A long break leaves a gap in the line, not a slope across the time away (docs/LONG_BREAKS.md).
+            val segments = LongBreak.segments(sorted.map { it.start })
+            for (i in 1 until pts.size) if (segments[i] == segments[i - 1]) drawLine(Accent, pts[i - 1], pts[i], 2.dp.toPx())
             pts.forEach { drawCircle(Accent, 3.5.dp.toPx(), it) }
         }
         if (markers.isNotEmpty()) Text("Dashed lines mark when you moved to a new stage.", style = MaterialTheme.typography.bodySmall, color = muted)

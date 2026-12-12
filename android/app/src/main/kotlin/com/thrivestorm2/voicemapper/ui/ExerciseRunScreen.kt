@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.thrivestorm2.voicemapper.VoiceModel
 import com.thrivestorm2.voicemapper.core.analysis.Exercise
 import com.thrivestorm2.voicemapper.core.analysis.ExerciseLog
+import com.thrivestorm2.voicemapper.core.analysis.LongBreak
 import com.thrivestorm2.voicemapper.core.analysis.ExerciseResult
 import com.thrivestorm2.voicemapper.core.analysis.Note
 import com.thrivestorm2.voicemapper.core.analysis.Progression
@@ -109,7 +110,10 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
     var finished by remember { mutableStateOf(false) }
     var step by remember { mutableIntStateOf(0) }
     var stepElapsed by remember { mutableDoubleStateOf(0.0) }
-    var targetMidi by remember { mutableIntStateOf(defaultTarget) }
+    // First days back after a long break: the target sits a third of the way back towards the baseline (docs/LONG_BREAKS.md).
+    var targetMidi by remember {
+        mutableIntStateOf(if (!sick && model.easingIn()) LongBreak.easedTarget(defaultTarget, baselineHz) else defaultTarget)
+    }
     var rep by remember { mutableIntStateOf(0) }
     var held by remember { mutableDoubleStateOf(0.0) }
     var offTarget by remember { mutableDoubleStateOf(0.0) }
@@ -244,7 +248,7 @@ fun ExerciseRunScreen(model: VoiceModel, exercise: Exercise, requestMic: (() -> 
                 Row(Modifier.fillMaxWidth().background(Color(0xFFFFCC00).copy(alpha = 0.15f), RoundedCornerShape(12.dp)).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Filled.WbTwilight, null)
-                    Text("You haven't warmed up today. A few minutes of warm-up first protects your voice.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Start with the warm-up: a few minutes first protects your voice.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (finished) {

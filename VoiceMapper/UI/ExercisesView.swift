@@ -54,6 +54,18 @@ struct ExercisesView: View {
             : Progression.plan(stage: currentStage, remainingMinutes: cap - todayMinutes)
     }
 
+    /// The first practice days after a long break quietly ease back in: a
+    /// longer warm-up and shorter holds. Nothing is shown about the gap
+    /// (docs/LONG_BREAKS.md).
+    private var easingIn: Bool {
+        LongBreak.easingIn(sessions: sessions, results: results, strainDates: strainEvents.map(\.date),
+                           sickSince: sickSince)
+    }
+
+    private func shown(_ exercise: Exercise, easing: Bool) -> Exercise {
+        easing ? LongBreak.eased(exercise) : exercise
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
@@ -87,6 +99,7 @@ struct ExercisesView: View {
                     }
                 }
 
+                let easing = easingIn
                 Section {
                     let plan = plan
                     if plan.items.isEmpty {
@@ -94,8 +107,9 @@ struct ExercisesView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(plan.items) { item in
-                            NavigationLink(value: item.exercise) {
-                                ExerciseRow(exercise: item.exercise, isDone: done.contains(item.exercise.id),
+                            let exercise = shown(item.exercise, easing: easing)
+                            NavigationLink(value: exercise) {
+                                ExerciseRow(exercise: exercise, isDone: done.contains(item.exercise.id),
                                             needsWarmUp: !done.contains(Exercise.warmUpID),
                                             role: item.role, sick: sick)
                             }
@@ -122,7 +136,7 @@ struct ExercisesView: View {
                 }
 
                 Section {
-                    ForEach(Exercise.all) { exercise in
+                    ForEach(Exercise.all.map { shown($0, easing: easing) }) { exercise in
                         NavigationLink(value: exercise) {
                             ExerciseRow(exercise: exercise, isDone: done.contains(exercise.id),
                                         needsWarmUp: !done.contains(Exercise.warmUpID), sick: sick)

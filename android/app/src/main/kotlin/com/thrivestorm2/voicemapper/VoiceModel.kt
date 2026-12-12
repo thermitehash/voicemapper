@@ -12,6 +12,7 @@ import com.thrivestorm2.voicemapper.audio.AudioCapture
 import androidx.biometric.BiometricManager
 import com.thrivestorm2.voicemapper.core.analysis.Exercise
 import com.thrivestorm2.voicemapper.core.analysis.GridCell
+import com.thrivestorm2.voicemapper.core.analysis.LongBreak
 import com.thrivestorm2.voicemapper.core.analysis.PracticeSession
 import com.thrivestorm2.voicemapper.core.analysis.Progression
 import com.thrivestorm2.voicemapper.core.analysis.QualitySummary
@@ -154,8 +155,13 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
         sickAtStart = prefs.sick
         val baseline = store.data.baseline
         // While sick, strain is judged against the first minute of today's voice, not the healthy baseline.
-        guard.beginSession(practicedToday(), if (sickAtStart) null else baseline?.quality, StrainGuard.comfortableTop(baseline?.medianHz, prefs.goal))
+        guard.beginSession(practicedToday(), if (sickAtStart) null else baseline?.quality, StrainGuard.comfortableTop(baseline?.medianHz, prefs.goal),
+            limits = if (easingIn()) StrainGuard.Limits.EASING_IN else StrainGuard.Limits.NORMAL)
     }
+
+    /** The first practice days after a long break ease back in (docs/LONG_BREAKS.md). No message about the gap. */
+    fun easingIn(): Boolean =
+        LongBreak.easingIn(store.data.sessions, store.data.results, store.data.strainEvents, prefs.sickSince, zone = zone)
 
     /** Capture seconds in sessions saved since midnight. */
     fun practicedToday(): Double {

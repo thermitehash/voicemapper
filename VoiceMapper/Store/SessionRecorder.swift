@@ -82,7 +82,16 @@ final class SessionRecorder {
         // voice, not the healthy baseline: a cold alone shouldn't set off
         // alerts, but getting worse during practice still does.
         strain.beginSession(priorToday: practicedToday(), baseline: sickAtStart ? nil : baseline?.quality,
-                            topHz: StrainGuard.comfortableTop(baselineHz: baseline?.medianHz, goal: goal))
+                            topHz: StrainGuard.comfortableTop(baselineHz: baseline?.medianHz, goal: goal),
+                            limits: easingIn() ? .easingIn : .normal)
+    }
+
+    /// The first practice days after a long break ease back in (docs/LONG_BREAKS.md).
+    func easingIn() -> Bool {
+        LongBreak.easingIn(sessions: (try? context.fetch(FetchDescriptor<PracticeSession>())) ?? [],
+                           results: (try? context.fetch(FetchDescriptor<ExerciseResult>())) ?? [],
+                           strainDates: ((try? context.fetch(FetchDescriptor<StrainEvent>())) ?? []).map(\.date),
+                           sickSince: UserDefaults.standard.double(forKey: SickDay.sinceKey))
     }
 
     /// Capture seconds in sessions saved since midnight.

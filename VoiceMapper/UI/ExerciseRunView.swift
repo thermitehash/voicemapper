@@ -9,6 +9,7 @@ struct ExerciseRunView: View {
 
     @Environment(AudioEngine.self) private var audio
     @Environment(StrainGuard.self) private var strain
+    @Environment(SessionRecorder.self) private var recorder
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @AppStorage(ExerciseLog.key) private var log = ""
@@ -77,7 +78,13 @@ struct ExerciseRunView: View {
         .animation(.default, value: finished)
         .animation(.default, value: strain.restUntil)
         .task {
-            if targetMidi == nil { targetMidi = defaultTarget }
+            if targetMidi == nil {
+                // First days back after a long break: the target sits a
+                // third of the way back towards the baseline. No message
+                // (docs/LONG_BREAKS.md).
+                targetMidi = !SickDay.isOn(sickSince) && recorder.easingIn()
+                    ? LongBreak.easedTarget(defaultTarget, baselineHz: baselines.first?.medianHz) : defaultTarget
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Self.tick))
                 if running { advance(Self.tick) }
@@ -112,7 +119,7 @@ struct ExerciseRunView: View {
                 .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
         }
         if !finished, !exercise.isWarmUp, !exercise.isCoolDown, !exercise.isSickDay, !done.contains(Exercise.warmUpID) {
-            Label("You haven't warmed up today. A few minutes of warm-up first protects your voice.",
+            Label("Start with the warm-up: a few minutes first protects your voice.",
                   systemImage: "sun.horizon")
                 .font(.subheadline)
                 .padding(12)

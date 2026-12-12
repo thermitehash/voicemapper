@@ -445,14 +445,18 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
     let goal = GoalRange(low: 57, high: 61)!
     let band = ResonanceGoal(low: 60, high: 80)!
     let mixed = session(daysAgo(1), cells: [(58, 14, 200), (50, 14, 100), (58, 5, 100)])
-    near(Progression.zoneShareLastWeek(input(.combining, sessions: [mixed], goal: goal, resonance: band)), 0.5, 1e-9,
+    near(Progression.zoneShareRecent(input(.combining, sessions: [mixed], goal: goal, resonance: band)), 0.5, 1e-9,
          "200 of 400 s in pitch and resonance goal")
-    near(Progression.zoneShareLastWeek(input(.combining, sessions: [mixed], goal: goal, resonance: nil)), 0.75, 1e-9,
+    near(Progression.zoneShareRecent(input(.combining, sessions: [mixed], goal: goal, resonance: nil)), 0.75, 1e-9,
          "pitch goal only: 300 of 400 s")
     let thin = session(daysAgo(1), cells: [(58, 14, 100)])
-    expect(Progression.zoneShareLastWeek(input(.combining, sessions: [thin], goal: goal)) == nil, "under 5 min → no reading")
-    let lastMonth = session(daysAgo(10), cells: [(58, 14, 400)])
-    expect(Progression.zoneShareLastWeek(input(.combining, sessions: [lastMonth], goal: goal)) == nil, "older than a week ignored")
+    expect(Progression.zoneShareRecent(input(.combining, sessions: [thin], goal: goal)) == nil, "under 5 min → no reading")
+    let beforeBreak = session(daysAgo(40), cells: [(58, 14, 400)])
+    near(Progression.zoneShareRecent(input(.combining, sessions: [beforeBreak], goal: goal)), 1, 1e-9,
+         "a break doesn't empty the measure: last practice days count, however long ago")
+    let recentWeek = (1...7).map { session(daysAgo($0), cells: [(50, 14, 60)]) }
+    near(Progression.zoneShareRecent(input(.combining, sessions: [beforeBreak] + recentWeek, goal: goal)), 0, 1e-9,
+         "only the last 7 practice days count")
 
     group("Resonance days (stage 3)")
     let inBand = (1...3).map { session(daysAgo($0), cells: [(58, 14, 130)]) }  // bin 14 → 72.5, inside 60–80
@@ -475,7 +479,7 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
                                                     resonance: narrow))
     expect(narrowLongStatus.criteria.contains { $0.text.contains("resonance goal") && $0.met },
            "a band with no bin centre still collects time: 160 s a day → met")
-    near(Progression.zoneShareLastWeek(input(.combining, sessions: [session(daysAgo(1), cells: [(58, 13, 400)])],
+    near(Progression.zoneShareRecent(input(.combining, sessions: [session(daysAgo(1), cells: [(58, 13, 400)])],
                                              goal: nil, resonance: narrow)), 0.4, 1e-9, "zone share counts the 2/5 of the bin inside")
 }
 
@@ -619,6 +623,63 @@ func input(_ stage: Stage, sessions: [PracticeSession] = [], results: [ExerciseR
     }
 }
 
+// MARK: - Long breaks
+
+@MainActor func testLongBreak() {
+    group("Long breaks: when ease-in applies")
+    let before = (25...30).map { daysAgo($0) }
+    expect(LongBreak.easingIn(practice: before, strainDates: [], now: now), "first day back after 25 days eases in")
+    expect(!LongBreak.easingIn(practice: (2...10).map { daysAgo($0) }, strainDates: [], now: now), "no break → normal")
+    expect(!LongBreak.easingIn(practice: [], strainDates: [], now: now), "first ever practice → normal (no break)")
+    expect(LongBreak.easingIn(practice: [daysAgo(21)], strainDates: [], now: now), "exactly 21 days counts as a break")
+    expect(!LongBreak.easingIn(practice: [daysAgo(20)], strainDates: [], now: now), "20 days doesn't")
+    expect(LongBreak.easingIn(practice: before + [daysAgo(0, hour: 9)], strainDates: [], now: now),
+           "practising on day 1 doesn't change day 1")
+    expect(!LongBreak.easingIn(practice: before + [daysAgo(1)], strainDates: [], now: now),
+           "day 2 after a good day 1 → back to normal early")
+    expect(LongBreak.easingIn(practice: before + [daysAgo(1)], strainDates: [daysAgo(1)], now: now),
+           "day 2 after strain on day 1 still eases in")
+    expect(!LongBreak.easingIn(practice: before + [daysAgo(2), daysAgo(1)], strainDates: [daysAgo(2), daysAgo(1)], now: now),
+           "day 3 is always normal")
+    expect(!LongBreak.easingIn(practice: before + [daysAgo(1)], strainDates: [daysAgo(26)], now: now),
+           "strain before the break doesn't count")
+
+    group("Long breaks: what eases")
+    let warm = Exercise.with(id: Exercise.warmUpID)!, hold = Exercise.with(id: Exercise.holdID)!
+    expect(LongBreak.eased(warm).minutes > warm.minutes, "warm-up is longer (\(warm.minutes) → \(LongBreak.eased(warm).minutes) min)")
+    if case .hold(let s, let reps) = LongBreak.eased(hold).kind {
+        expect(s == 7 && reps == 3, "holds 10 s → 7 s, same reps; got \(s) s × \(reps)")
+    } else { expect(false, "hold stays a hold") }
+    expect(LongBreak.eased(hold).summary.contains("7 seconds"), "hold summary says 7 seconds")
+    let slides = Exercise.with(id: "slides")!
+    expect(LongBreak.eased(slides) == slides, "other exercises unchanged")
+    let base = Note(midi: 48).frequency
+    expect(LongBreak.easedTarget(57, baselineHz: base) == 54, "9 st above baseline → pulled back 3")
+    expect(LongBreak.easedTarget(39, baselineHz: base) == 42, "9 st below baseline → pulled back 3 (same both ways)")
+    expect(LongBreak.easedTarget(57, baselineHz: nil) == 57, "no baseline → unchanged")
+    expect(LongBreak.easedTarget(49, baselineHz: base) == 49, "1 st away rounds to no change")
+
+    group("Long breaks: charts show a gap")
+    let dates = [daysAgo(60), daysAgo(55), daysAgo(20), daysAgo(19), daysAgo(1)]
+    expect(LongBreak.segments(dates) == [0, 0, 1, 1, 1], "a new line after 35 days away, got \(LongBreak.segments(dates))")
+    expect(LongBreak.segments([]) == [], "no dates")
+
+    group("Long breaks: stricter strain limits while easing in")
+    let baseline = QualitySummary(Array(repeating: quality(), count: 50))
+    // HNR and CPP 3.5 dB down, jitter +0.45 (limits +0.5 normal, +0.4 eased): under the normal limits, over the eased ones.
+    let slightly = quality(hnr: 16.5, cpp: 16.5, jitter: 0.95)
+    let normal = StrainGuard(), easing = StrainGuard()
+    normal.beginSession(priorToday: 0, baseline: baseline, topHz: 300)
+    easing.beginSession(priorToday: 0, baseline: baseline, topHz: 300, limits: .easingIn)
+    expect(feed(normal, seconds: 60, from: .now, quality: slightly).0 == nil, "normal limits: no alert")
+    expect(feed(easing, seconds: 60, from: .now, quality: slightly).0 != nil, "eased limits: alert")
+
+    group("Long breaks: progression keeps what was done")
+    let stageDays = (40...52).map { session(daysAgo($0)) }
+    let fine = Progression.status(input(.fineTuning, sessions: stageDays))
+    expect(fine.criteria.first?.met == true, "12+ stage days before a break still count: \(fine.criteria.first?.text ?? "")")
+}
+
 // MARK: - Regional spelling
 
 func steps(of e: Exercise) -> [String] {
@@ -701,6 +762,7 @@ func steps(of e: Exercise) -> [String] {
         testProgression()
         testExercises()
         testSickDay()
+        testLongBreak()
         testRegionalSpelling()
         let r = Results.shared
         print("\n\(r.count - r.failures.count) of \(r.count) checks passed")
