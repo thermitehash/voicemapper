@@ -84,12 +84,16 @@ struct SettingsView: View {
                 } footer: {
                     Text("VoiceMapper never saves audio. It keeps only summaries of your sessions (pitch, resonance and voice-quality medians), all on this iPhone. Nothing is uploaded.")
                 }
-                Section("About") {
+                Section {
                     NavigationLink("Research sources") { ResearchSourcesView() }
                     Link(destination: directory.url) {
                         Label("Find a voice therapist", systemImage: "arrow.up.right.square")
                     }
                     .accessibilityHint("Opens the \(directory.name) directory in Safari")
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text("Results vary from person to person, and VoiceMapper can't promise any particular change to your voice. It gives estimates to support practice. It is not a medical device and does not diagnose or treat any condition.")
                 }
             }
             .navigationTitle("Settings")

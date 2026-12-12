@@ -156,6 +156,7 @@ private fun MainSettings(model: VoiceModel, onGoal: () -> Unit, onSources: () ->
                 ValueRow("Microphone", micSource)
             }
         } }
+        Footer("Results vary from person to person, and VoiceMapper can't promise any particular change to your voice. It gives estimates to support practice. It is not a medical device and does not diagnose or treat any condition.")
         Footer("Android preview build. The iPhone app is the reference version; this one is kept in step with it.")
     }
 

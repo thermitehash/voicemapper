@@ -46,8 +46,10 @@ It is written to meet the Illinois Biometric Information Privacy Act (740 ILCS 1
   When a recording is deleted, an app update removing it follows within the same 30 days. Copies inside earlier app versions already on people's phones can't be recalled; they go when those users update or delete the app.
 - **Withdrawal:** a contributor can withdraw at any time, for any reason, by contacting the developer at the address on their consent form.
 
-## Health note
-VoiceMapper gives estimates to support practice. It is not a medical device and does not diagnose. If you have pain, lasting hoarseness or lose your voice, see a speech-language pathologist.
+## Health and results note
+VoiceMapper gives estimates to support practice. It is not a medical device and does not diagnose or treat any condition.
+
+Results vary from person to person. Voice change depends on many things, such as your voice, your goal, how you practice and your health, and VoiceMapper can't promise any particular result or timeline. If you have pain, lasting hoarseness or lose your voice, see a speech-language pathologist.
 
 ## Contact
 Questions: open an issue at https://github.com/thermitehash/voicemapper/issues
