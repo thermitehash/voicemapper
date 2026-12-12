@@ -28,7 +28,12 @@ struct VoiceMapperApp: App {
                 .environment(strain)
                 .environment(recorder)
                 .environment(lock)
-                .task { recorder.run() }
+                .task {
+                    #if DEBUG
+                    DebugSeed.apply(context: container.mainContext, audio: audio)
+                    #endif
+                    recorder.run()
+                }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
