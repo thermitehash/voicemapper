@@ -30,7 +30,8 @@ final class Purchases {
         let d = UserDefaults.standard
         let start = d.object(forKey: Self.cacheTrialKey) as? Date
         state = Access.state(unlocked: d.bool(forKey: Self.cacheUnlockedKey), trialStart: start)
-        loaded = d.object(forKey: Self.cacheUnlockedKey) != nil
+        // A cached "not started" waits for StoreKit, which may say the trial isn't offered.
+        loaded = d.bool(forKey: Self.cacheUnlockedKey) || start != nil
         #if DEBUG
         if let forced = Self.debugState { state = forced; loaded = true; return }
         #endif
@@ -48,10 +49,13 @@ final class Purchases {
         #if DEBUG
         if Self.debugState != nil { return }
         #endif
+        var trialOffered = true
         if trialProduct == nil || unlockProduct == nil {
             if let products = try? await Product.products(for: [Access.trialProductID, Access.unlockProductID]) {
                 trialProduct = products.first { $0.id == Access.trialProductID }
                 unlockProduct = products.first { $0.id == Access.unlockProductID }
+                // The store answered without the trial: don't lock anyone out over it.
+                trialOffered = trialProduct != nil
             }
         }
         var unlocked = false
@@ -67,7 +71,7 @@ final class Purchases {
         let d = UserDefaults.standard
         d.set(unlocked, forKey: Self.cacheUnlockedKey)
         if let trialStart { d.set(trialStart, forKey: Self.cacheTrialKey) } else { d.removeObject(forKey: Self.cacheTrialKey) }
-        state = Access.state(unlocked: unlocked, trialStart: trialStart)
+        state = Access.state(unlocked: unlocked, trialStart: trialStart, trialOffered: trialOffered)
         loaded = true
     }
 
@@ -125,6 +129,7 @@ final class Purchases {
         case "trial": .trial(ends: Access.trialEnd(start: .now.addingTimeInterval(-3 * 86_400)))
         case "ended": .trialEnded
         case "unlocked": .unlocked
+        case "unavailable": .trialUnavailable
         default: nil
         }
     }

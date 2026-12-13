@@ -30,11 +30,15 @@ enum Access {
         case trialEnded
         /// Bought (or restored). Everything open for good.
         case unlocked
+        /// The App Store answered but doesn't offer the trial (for example the
+        /// in-app purchases aren't approved yet). Nobody is locked out over a
+        /// store problem: everything stays open until the trial can be started.
+        case trialUnavailable
 
         /// Whether Live, Range and Exercises are open.
         var isOpen: Bool {
             switch self {
-            case .trial, .unlocked: true
+            case .trial, .unlocked, .trialUnavailable: true
             case .notStarted, .trialEnded: false
             }
         }
@@ -47,10 +51,12 @@ enum Access {
         return calendar.date(byAdding: .day, value: trialDays + 1, to: day)!
     }
 
-    static func state(unlocked: Bool, trialStart: Date?, now: Date = .now,
+    /// `trialOffered` is false only when the App Store answered and the trial
+    /// product wasn't in its answer (not when the network failed).
+    static func state(unlocked: Bool, trialStart: Date?, trialOffered: Bool = true, now: Date = .now,
                       calendar: Calendar = .current) -> State {
         if unlocked { return .unlocked }
-        guard let trialStart else { return .notStarted }
+        guard let trialStart else { return trialOffered ? .notStarted : .trialUnavailable }
         let ends = trialEnd(start: trialStart, calendar: calendar)
         return now < ends ? .trial(ends: ends) : .trialEnded
     }
@@ -77,6 +83,7 @@ enum Access {
             "Free trial, through \(calendar.date(byAdding: .day, value: -1, to: ends)!.formatted(date: .abbreviated, time: .omitted))"
         case .trialEnded: "Free trial over"
         case .unlocked: "Unlocked"
+        case .trialUnavailable: "Free trial not available yet"
         }
     }
 }

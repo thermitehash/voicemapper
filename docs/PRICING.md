@@ -9,6 +9,7 @@ Decided December 13, 2026. **iOS only.** Android stays a $4.99 paid download wit
 - The trial lasts to the end of the 14th day after the start day (at least 14 full days).
 - Afterwards, without the unlock, Live, Range and Exercises show a calm "Unlock VoiceMapper" screen. **History and Settings stay open**, so people keep their data, can delete it, and can still find a voice therapist.
 - The unlock is a $4.99 non-consumable. It isn't a subscription and never renews.
+- If the App Store answers but doesn't offer the trial (for example the in-app purchases aren't approved yet), nobody is locked out: Live, Range and Exercises stay open ("Free trial not available yet" in Settings) until the trial can be started. This happened with 1.0, which went live before its purchases were reviewed; 1.0.1 added the safety net. A network failure doesn't count: then the screen shows as usual with a "check your connection" message.
 - Access is checked only at launch and on return to the app, so a session or exercise that's running when the trial ends is never cut short. Strain alerts, the daily cap and sick day mode work the same in the trial as after unlocking.
 
 ## Tone rules

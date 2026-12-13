@@ -769,6 +769,13 @@ func steps(of e: Exercise) -> [String] {
     // A clock set back before the trial started still counts as the trial (open), never as an error.
     expect(A.state(unlocked: false, trialStart: start, now: daysAgo(30)).isOpen, "clock earlier than start stays open")
     expect(A.trialProductID != A.unlockProductID, "two distinct product IDs")
+    // The store answering without the trial (products not approved) must never lock anyone out.
+    expect(A.state(unlocked: false, trialStart: nil, trialOffered: false, now: start) == .trialUnavailable,
+           "store without the trial product: trial unavailable")
+    expect(A.State.trialUnavailable.isOpen, "trial unavailable stays open")
+    expect(A.state(unlocked: false, trialStart: start, trialOffered: false, now: end) == .trialEnded,
+           "a started trial still ends even if the product later disappears")
+    expect(A.state(unlocked: true, trialStart: nil, trialOffered: false, now: start) == .unlocked, "unlock wins")
     // Wording rules: say the length, the price and that nothing renews; no urgency.
     let offer = A.trialOffer(price: "$4.99")
     expect(offer.contains("14 days") && offer.contains("$4.99") && offer.contains("Nothing renews"),
