@@ -37,7 +37,7 @@ appstoreconnect.apple.com ▸ Apps ▸ VoiceMapper.
 - Type: **Non-Consumable**. Reference Name: `14-day Trial`. Product ID: `com.thrivestorm2.VoiceMapper.trial14` (product IDs can never be reused, so copy it exactly). Create.
 - Availability: the same six countries.
 - Price Schedule: Add Pricing ▸ **Free (USD 0.00)** ▸ Confirm.
-- App Store Localization ▸ English (U.S.): Display Name `14-day Trial`, Description `Try every feature free for 14 days. No charge.`
+- App Store Localization ▸ English (U.S.): Display Name `14-day Trial`, Description `Try every feature free for 14 days.`
 - Family Sharing: leave off.
 - Review Information: Screenshot (any iPhone screenshot of the "Start your free trial" screen; it's in TestFlight build 58). Review Notes: `Free 14-day trial of all features, per Guideline 3.1.1. Unlock VoiceMapper is the one-time purchase offered after it.`
 - Save. Status should read "Ready to Submit".
@@ -45,7 +45,7 @@ appstoreconnect.apple.com ▸ Apps ▸ VoiceMapper.
 **4. Create the unlock.** Same place, **+** again.
 - Type: **Non-Consumable**. Reference Name: `Unlock VoiceMapper`. Product ID: `com.thrivestorm2.VoiceMapper.unlock`.
 - Availability: the six countries. Price Schedule: **USD 4.99** (let App Store Connect set the other countries).
-- English (U.S.) Display Name `Unlock VoiceMapper`, Description `Keep every feature after the trial. One time, no renewal.`
+- English (U.S.) Display Name `Unlock VoiceMapper`, Description `Keep every feature. One time, no renewal.` (descriptions max 55 characters)
 - Family Sharing: your choice. On lets up to five family members share the unlock; once turned on it can't be turned off.
 - Review Information: screenshot of the "Unlock VoiceMapper" screen; notes `One-time unlock of Live, Range and Exercises after the free trial. Not a subscription.`
 - Save.
