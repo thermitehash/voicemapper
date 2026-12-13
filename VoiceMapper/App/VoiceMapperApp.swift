@@ -8,6 +8,7 @@ struct VoiceMapperApp: App {
     @State private var recorder: SessionRecorder
     @State private var strain: StrainGuard
     @State private var lock = AppLock()
+    @State private var purchases = Purchases()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -28,6 +29,8 @@ struct VoiceMapperApp: App {
                 .environment(strain)
                 .environment(recorder)
                 .environment(lock)
+                .environment(purchases)
+                .task { await purchases.refresh() }
                 .task {
                     #if DEBUG
                     DebugSeed.apply(context: container.mainContext, audio: audio)
@@ -37,6 +40,9 @@ struct VoiceMapperApp: App {
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await purchases.refresh() }
+            }
             if phase == .background {
                 recorder.finish()
                 lock.lockIfEnabled()
@@ -50,6 +56,7 @@ private struct AppRoot: View {
     @AppStorage(OnboardingView.doneKey) private var onboarded = false
     @Environment(AppLock.self) private var lock
     @Environment(AudioEngine.self) private var audio
+    @Environment(Purchases.self) private var purchases
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -70,6 +77,15 @@ private struct AppRoot: View {
         .animation(covered ? nil : .default, value: covered)
         .onChange(of: lock.isLocked) { _, locked in
             if locked {
+                Task {
+                    await audio.setHearYourself(false)
+                    await audio.setListening(false)
+                }
+            }
+        }
+        .onChange(of: purchases.state.isOpen) { _, open in
+            // Only changes at launch or on return to the app, never mid-session.
+            if !open {
                 Task {
                     await audio.setHearYourself(false)
                     await audio.setListening(false)
