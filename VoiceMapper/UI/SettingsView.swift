@@ -33,6 +33,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section("Voice") {
                     NavigationLink {
@@ -101,6 +102,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("A one-time purchase, not a subscription. History and Settings stay open with or without it.")
                 }
+                .id("purchase")
                 Section {
                     NavigationLink("Research sources") { ResearchSourcesView() }
                     Link(destination: directory.url) {
@@ -112,6 +114,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("Results vary from person to person, and VoiceMapper can't promise any particular change to your voice. It gives estimates to support practice. It is not a medical device and does not diagnose or treat any condition.")
                 }
+            }
+            .onAppear {
+                #if DEBUG
+                // `-debugSettingsScroll purchase` opens at the Purchase section (IAP review screenshots).
+                if let target = UserDefaults.standard.string(forKey: "debugSettingsScroll") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo(target, anchor: .top) }
+                }
+                #endif
+            }
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showingBaseline) { BaselineView() }
