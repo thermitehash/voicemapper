@@ -17,6 +17,7 @@ struct SettingsView: View {
         #endif
     }()
     @State private var confirmingDelete = false
+    @State private var redeemingCode = false
     @AppStorage(StrainGuard.alertsKey) private var strainAlerts = true
     @AppStorage(StrainGuard.capKey) private var capMinutes = StrainGuard.defaultCapMinutes
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -94,6 +95,10 @@ struct SettingsView: View {
                     }
                     Button("Restore purchases") { Task { await purchases.restore() } }
                         .disabled(purchases.busy)
+                    if purchases.state != .unlocked {
+                        Button("Redeem a code") { redeemingCode = true }
+                            .disabled(purchases.busy)
+                    }
                     if let message = purchases.message {
                         Text(message).font(.footnote).foregroundStyle(.secondary)
                     }
@@ -125,6 +130,9 @@ struct SettingsView: View {
             }
             }
             .navigationTitle("Settings")
+            .offerCodeRedemption(isPresented: $redeemingCode) { result in
+                Task { @MainActor in await purchases.codeRedeemed(result) }
+            }
             .sheet(isPresented: $showingBaseline) { BaselineView() }
             .confirmationDialog("Delete all data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete everything", role: .destructive) { Task { await deleteAll() } }

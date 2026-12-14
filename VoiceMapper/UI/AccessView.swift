@@ -6,6 +6,7 @@ import SwiftUI
 struct AccessView: View {
     @Environment(Purchases.self) private var purchases
     let title: String
+    @State private var redeeming = false
 
     var body: some View {
         NavigationStack {
@@ -70,9 +71,15 @@ struct AccessView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             }
-            Button("Restore purchases") { Task { await purchases.restore() } }
-                .font(.subheadline)
-                .padding(.top, 4)
+            HStack(spacing: 24) {
+                Button("Restore purchases") { Task { await purchases.restore() } }
+                Button("Redeem a code") { redeeming = true }
+            }
+            .font(.subheadline)
+            .padding(.top, 4)
+            .offerCodeRedemption(isPresented: $redeeming) { result in
+                Task { @MainActor in await purchases.codeRedeemed(result) }
+            }
         }
     }
 }

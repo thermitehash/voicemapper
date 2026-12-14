@@ -58,6 +58,12 @@ final class Purchases {
                 trialOffered = trialProduct != nil
             }
         }
+        // Anything bought or redeemed while the app wasn't running (an offer code
+        // redeemed in the App Store, Ask to Buy approved later) is finished here;
+        // the entitlement itself comes from currentEntitlements below.
+        for await result in Transaction.unfinished {
+            if case .verified(let t) = result { await t.finish() }
+        }
         var unlocked = false
         var trialStart: Date?
         for await result in Transaction.currentEntitlements {
@@ -73,6 +79,16 @@ final class Purchases {
         if let trialStart { d.set(trialStart, forKey: Self.cacheTrialKey) } else { d.removeObject(forKey: Self.cacheTrialKey) }
         state = Access.state(unlocked: unlocked, trialStart: trialStart, trialOffered: trialOffered)
         loaded = true
+    }
+
+    /// After Apple's offer code sheet closes. A redeemed code also arrives on
+    /// `Transaction.updates`; this makes sure the screen changes straight away.
+    func codeRedeemed(_ result: Result<Void, Error>) async {
+        message = nil
+        await refresh()
+        if case .failure = result {
+            message = "The code couldn't be redeemed. Check it and try again."
+        }
     }
 
     func startTrial() async { await buy(trialProduct) }

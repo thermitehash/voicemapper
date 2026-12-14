@@ -62,3 +62,14 @@ appstoreconnect.apple.com ▸ Apps ▸ VoiceMapper.
 
 ## Testing in TestFlight
 TestFlight purchases are never charged. The trial and unlock work there once both products exist in App Store Connect (status "Ready to Submit" is enough; they needn't be approved). Before then the screen shows, but the buttons say the App Store isn't available. TestFlight remembers a started trial or unlock for your Apple Account, like the real store, so the "trial over" screen is easiest to check in the simulator with `-debugAccess ended`.
+
+## Gifting free access (offer codes)
+Offer codes give the one-time unlock free (they work for non-consumables on iOS 16.3+). The app redeems them three ways, all handled: the **Redeem a code** button (trial screen and Settings ▸ Purchase, Apple's own sheet), a redemption link, or the App Store's own Redeem screen. Codes redeemed outside the app arrive on `Transaction.updates` while it runs, and on the next launch or return through `currentEntitlements` (unfinished transactions are finished in `refresh()`).
+
+Codes can only be made once the app is Ready for Distribution and "Unlock VoiceMapper" is **Approved**:
+1. Monetization ▸ In-App Purchases ▸ **Unlock VoiceMapper** ▸ Offer Codes ▸ **Create Offer**.
+2. Reference name (e.g. `Gift unlock`; can't be changed). Eligibility: tick all three (anyone). Countries: the six launch countries.
+3. Choose **Free Offer** ▸ Next ▸ Confirm.
+4. Open the offer: **Create Custom Codes** for one shareable code (e.g. `VOICEFRIENDS`, set a redemption limit, optional expiry up to 6 months), or **Create One-Time Use Codes** (500 minimum per batch, expiry up to 6 months, download them as a file).
+5. Codes can take up to an hour to work. Each person can redeem an offer once.
+Recipients enter the code in VoiceMapper (Redeem a code), or in the App Store app (tap your photo ▸ Redeem Gift Card or Code).
