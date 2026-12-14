@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 
 /// Shown in place of Live, Range and Exercises before the free trial starts
 /// and after it ends without an unlock (`Analysis/Access.swift`). History and
