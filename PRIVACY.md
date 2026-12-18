@@ -1,12 +1,13 @@
 # VoiceMapper privacy policy
 
-_Last updated: December 12, 2026_
+_Last updated: December 13, 2026_
 
 VoiceMapper is a voice-training app. It is fully local: **nothing you do in the app leaves your device.**
 
 ## What the app uses
 - **Microphone.** Your voice is analyzed live, on the device, to show pitch, resonance and voice-quality readings. Audio is never recorded to storage, uploaded or shared.
 - **Face ID, fingerprint or device passcode** (only if you turn on App Lock). This is handled by your phone's operating system; VoiceMapper never sees your biometric data.
+- **In-app purchase (iPhone).** The iPhone app is a free download with a 14-day free trial and a one-time unlock. Both are App Store purchases handled entirely by Apple: you confirm them in Apple's own purchase sheet, and Apple processes payment. The app only checks Apple's signed purchase record on your iPhone to see whether the trial has started or the app is unlocked. The developer never receives your name, Apple Account, payment details or any record that links a purchase to you; Apple provides developers only anonymous sales totals. Apple's handling of purchases is covered by Apple's own privacy policy. The Android app is a paid download with no in-app purchases.
 
 ## What the app stores
 Only on your device, in the app's private storage:
@@ -17,8 +18,8 @@ Only on your device, in the app's private storage:
 - **Android:** this data is excluded from cloud backups and device-to-device transfer.
 
 ## What the app does not do
-- No accounts or sign-in.
-- No internet access: the app contains no network code (the Android app does not even request the network permission).
+- No accounts or sign-in (beyond the Apple Account your iPhone already uses for App Store purchases).
+- No internet access of its own: the app contains no network code. On iPhone, Apple's App Store system connects to Apple only to process and confirm the trial and unlock. The Android app does not even request the network permission.
 - No analytics, advertising, tracking or third-party SDKs.
 - No data is sold, shared or sent to the developer or anyone else.
 

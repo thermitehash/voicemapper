@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import SwiftData
 
 /// docs/WIREFRAMES.md §8.
@@ -6,6 +7,7 @@ struct SettingsView: View {
     @Environment(AudioEngine.self) private var audio
     @Environment(SessionRecorder.self) private var recorder
     @Environment(AppLock.self) private var lock
+    @Environment(Purchases.self) private var purchases
     @Query private var baselines: [Baseline]
     /// Debug builds accept `-debugBaseline YES` to open the baseline sheet (screenshots).
     @State private var showingBaseline = {
@@ -16,6 +18,7 @@ struct SettingsView: View {
         #endif
     }()
     @State private var confirmingDelete = false
+    @State private var redeemingCode = false
     @AppStorage(StrainGuard.alertsKey) private var strainAlerts = true
     @AppStorage(StrainGuard.capKey) private var capMinutes = StrainGuard.defaultCapMinutes
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -32,6 +35,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section("Voice") {
                     NavigationLink {
@@ -85,6 +89,27 @@ struct SettingsView: View {
                     Text("VoiceMapper never saves audio. It keeps only summaries of your sessions (pitch, resonance and voice-quality medians), all on this iPhone. Nothing is uploaded.")
                 }
                 Section {
+                    LabeledContent("Status", value: Access.statusText(purchases.state))
+                    if purchases.state != .unlocked {
+                        Button("Unlock (\(purchases.unlockPrice), one time)") { Task { await purchases.unlock() } }
+                            .disabled(purchases.busy)
+                    }
+                    Button("Restore purchases") { Task { await purchases.restore() } }
+                        .disabled(purchases.busy)
+                    if purchases.state != .unlocked {
+                        Button("Redeem a code") { redeemingCode = true }
+                            .disabled(purchases.busy)
+                    }
+                    if let message = purchases.message {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Purchase")
+                } footer: {
+                    Text("A one-time purchase, not a subscription. History and Settings stay open with or without it.")
+                }
+                .id("purchase")
+                Section {
                     NavigationLink("Research sources") { ResearchSourcesView() }
                     Link(destination: directory.url) {
                         Label("Find a voice therapist", systemImage: "arrow.up.right.square")
@@ -96,12 +121,24 @@ struct SettingsView: View {
                     Text("Results vary from person to person, and VoiceMapper can't promise any particular change to your voice. It gives estimates to support practice. It is not a medical device and does not diagnose or treat any condition.")
                 }
             }
+            .onAppear {
+                #if DEBUG
+                // `-debugSettingsScroll purchase` opens at the Purchase section (IAP review screenshots).
+                if let target = UserDefaults.standard.string(forKey: "debugSettingsScroll") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo(target, anchor: .top) }
+                }
+                #endif
+            }
+            }
             .navigationTitle("Settings")
+            .offerCodeRedemption(isPresented: $redeemingCode) { result in
+                Task { @MainActor in await purchases.codeRedeemed(result) }
+            }
             .sheet(isPresented: $showingBaseline) { BaselineView() }
             .confirmationDialog("Delete all data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete everything", role: .destructive) { Task { await deleteAll() } }
             } message: {
-                Text("This removes every session, your baseline, your goal and all settings, then starts setup again. It can't be undone.")
+                Text("This removes every session, your baseline, your goal and all settings, then starts setup again. It can't be undone. Your trial or unlock stays with your Apple Account.")
             }
         }
     }

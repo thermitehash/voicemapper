@@ -748,6 +748,46 @@ func steps(of e: Exercise) -> [String] {
     }
 }
 
+// MARK: - Access (free trial and one-time unlock)
+
+@MainActor func testAccess() {
+    group("Access (14-day trial, one-time unlock)")
+    typealias A = Access
+    let start = calendar.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 21, minute: 30))!
+    let end = A.trialEnd(start: start, calendar: calendar)
+    expect(end == calendar.date(from: DateComponents(year: 2026, month: 6, day: 16))!,
+           "trial started Jun 1 at 21:30 ends at the start of Jun 16: \(end)")
+    expect(end.timeIntervalSince(start) >= Double(A.trialDays) * 86_400, "trial lasts at least 14 full days")
+    expect(A.state(unlocked: false, trialStart: nil, now: start) == .notStarted, "no trial, no unlock: not started")
+    expect(A.state(unlocked: false, trialStart: start, now: start) == .trial(ends: end), "trial open on day 1")
+    let lastMinute = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 23, minute: 59))!
+    expect(A.state(unlocked: false, trialStart: start, now: lastMinute).isOpen, "trial still open late on Jun 15")
+    expect(A.state(unlocked: false, trialStart: start, now: end) == .trialEnded, "trial over at the end time")
+    expect(!A.State.trialEnded.isOpen && !A.State.notStarted.isOpen, "ended and not-started are closed")
+    expect(A.state(unlocked: true, trialStart: start, now: end) == .unlocked, "unlock wins after the trial")
+    expect(A.state(unlocked: true, trialStart: nil, now: start) == .unlocked, "unlock without a trial")
+    // A clock set back before the trial started still counts as the trial (open), never as an error.
+    expect(A.state(unlocked: false, trialStart: start, now: daysAgo(30)).isOpen, "clock earlier than start stays open")
+    expect(A.trialProductID != A.unlockProductID, "two distinct product IDs")
+    // The store answering without the trial (products not approved) must never lock anyone out.
+    expect(A.state(unlocked: false, trialStart: nil, trialOffered: false, now: start) == .trialUnavailable,
+           "store without the trial product: trial unavailable")
+    expect(A.State.trialUnavailable.isOpen, "trial unavailable stays open")
+    expect(A.state(unlocked: false, trialStart: start, trialOffered: false, now: end) == .trialEnded,
+           "a started trial still ends even if the product later disappears")
+    expect(A.state(unlocked: true, trialStart: nil, trialOffered: false, now: start) == .unlocked, "unlock wins")
+    // Wording rules: say the length, the price and that nothing renews; no urgency.
+    let offer = A.trialOffer(price: "$4.99")
+    expect(offer.contains("14 days") && offer.contains("$4.99") && offer.contains("Nothing renews"),
+           "trial offer names length, price, no renewal")
+    for text in [offer, A.trialEndedNote(price: "$4.99"), A.statusText(.trial(ends: end), calendar: calendar)] {
+        for banned in ["hurry", "only ", "left!", "don't miss", "last chance", "expires soon", "days left"] {
+            expect(!text.lowercased().contains(banned), "no pressure wording (\(banned)) in: \(text)")
+        }
+    }
+    expect(A.statusText(.trial(ends: end), calendar: calendar).contains("15"), "status names the last trial day (Jun 15)")
+}
+
 // MARK: - Main
 
 @main struct MappingTests {
@@ -764,6 +804,7 @@ func steps(of e: Exercise) -> [String] {
         testSickDay()
         testLongBreak()
         testRegionalSpelling()
+        testAccess()
         let r = Results.shared
         print("\n\(r.count - r.failures.count) of \(r.count) checks passed")
         for f in r.failures { print("FAIL \(f)") }

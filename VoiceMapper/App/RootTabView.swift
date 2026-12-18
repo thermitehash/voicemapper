@@ -30,14 +30,17 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             LiveView()
+                .accessGated("Live")
                 .tabItem { Label("Live", systemImage: "waveform") }
                 .tag(AppTab.live)
 
             RangeTableView()
+                .accessGated("Range")
                 .tabItem { Label("Range", systemImage: "music.note.list") }
                 .tag(AppTab.range)
 
             ExercisesView()
+                .accessGated("Exercises")
                 .tabItem { Label("Exercises", systemImage: "figure.mind.and.body") }
                 .tag(AppTab.exercises)
 
