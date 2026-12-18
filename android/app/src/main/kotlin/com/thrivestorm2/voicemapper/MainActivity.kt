@@ -2,12 +2,15 @@ package com.thrivestorm2.voicemapper
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -61,7 +64,30 @@ class MainActivity : FragmentActivity() {
                 com.thrivestorm2.voicemapper.core.dsp.VoiceQuality(8.0, -20.0, 18.0, 20.0, 0.6, 3.5, -24.0))
             intent.getStringExtra("debugExercise")?.let { id -> model.runningExercise = com.thrivestorm2.voicemapper.core.analysis.Exercise.with(id) }
         }
-        setContent { AppRoot(model, ::withMicPermission, initialTab) }
+        setContent {
+            // With the lock on, the recent-apps thumbnail never shows practice
+            // data (iOS covers the app-switcher snapshot the same way).
+            val lockOn = model.prefs.appLock
+            LaunchedEffect(lockOn) { hideFromRecents(lockOn) }
+            AppRoot(model, ::withMicPermission, initialTab)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.unlockOnActivation()
+    }
+
+    /** Android 13+ can blank just the recents thumbnail; older versions need
+     *  FLAG_SECURE, which also blocks screenshots while the lock is on. */
+    private fun hideFromRecents(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!hide)
+        } else if (hide) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun authenticate(reason: String, done: (Boolean, String?) -> Unit) {

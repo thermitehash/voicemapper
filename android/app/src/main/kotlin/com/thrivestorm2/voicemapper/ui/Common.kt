@@ -5,12 +5,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import com.thrivestorm2.voicemapper.core.analysis.PerceivedGender
 import com.thrivestorm2.voicemapper.core.analysis.RegionalSpelling
 import com.thrivestorm2.voicemapper.core.analysis.Rgb
 import java.util.Locale
+
+/** True when Settings ▸ Accessibility ▸ Remove animations is on (animator
+ *  scale 0), Android's equivalent of iOS Reduce Motion. */
+@Composable
+fun reduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
 
 /** iOS system blue, so the accent matches the iPhone app. */
 val Accent = Color(0xFF0A84FF)

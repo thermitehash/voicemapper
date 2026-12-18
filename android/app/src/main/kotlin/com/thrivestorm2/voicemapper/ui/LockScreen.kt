@@ -12,16 +12,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thrivestorm2.voicemapper.VoiceModel
 
-/** Covers the app until the biometric or screen-lock check passes. */
+/** Covers the app until the biometric or screen-lock check passes. The prompt
+ *  itself opens from MainActivity.onResume, once per return to the app. */
 @Composable
 fun LockScreen(model: VoiceModel) {
-    LaunchedEffect(Unit) { model.unlock() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Filled.Lock, null, Modifier.size(48.dp), tint = Accent)

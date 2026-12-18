@@ -80,7 +80,24 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
     val lockAvailable: Boolean
         get() = BiometricManager.from(getApplication()).canAuthenticate(LOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
-    fun lockIfEnabled() { if (prefs.appLock) isLocked = true }
+    /** Prompt once by itself when the app next comes to the front. The system
+     *  prompt pauses the activity and resumes it, so prompting on every resume
+     *  would reopen it straight after the user cancels (iOS AppLock). */
+    private var promptOnActive = prefs.appLock
+
+    fun lockIfEnabled() {
+        if (!prefs.appLock) return
+        isLocked = true
+        promptOnActive = true
+    }
+
+    /** Called on resume: asks once after launch or a return from the background.
+     *  After a cancel, the Unlock button asks again. */
+    fun unlockOnActivation() {
+        if (!promptOnActive) return
+        promptOnActive = false
+        unlock()
+    }
 
     fun unlock() {
         if (!isLocked) return
@@ -267,7 +284,7 @@ class VoiceModel(app: Application) : AndroidViewModel(app) {
         prefs.clearAll()
         guard.stopForToday(); guard.endRest(); guard.setToday(0.0)
         runningExercise = null
-        isLocked = false; lockError = null
+        isLocked = false; lockError = null; promptOnActive = false
         syncGuard()
     }
 

@@ -110,6 +110,8 @@ fun PitchResonanceGrid(
     val trail = remember { mutableStateListOf<TrailPoint>() }
     var frame by remember { mutableLongStateOf(0L) }
     var showingInfo by remember { mutableStateOf(false) }
+    // Remove animations: just the dot, no fading trail (iOS Reduce Motion).
+    val noTrail = reduceMotion()
 
     // Record a trail point whenever a reading changes, as GridView.record() does.
     LaunchedEffect(pitch, resonance) {
@@ -183,7 +185,7 @@ fun PitchResonanceGrid(
                     drawLine(onSurface.copy(alpha = 0.35f), Offset(w / 2, 0f), Offset(w / 2, h), 3f)
                     drawLine(onSurface.copy(alpha = 0.35f), Offset(0f, h / 2), Offset(w, h / 2), 3f)
                     drawTrace(trace, onSurface, background)
-                    drawTrailAndDot(trail, pitch, resonance, lastScore, offScale, background)
+                    drawTrailAndDot(if (noTrail) emptyList() else trail, pitch, resonance, lastScore, offScale, background)
                     if (pitch != null && offScale) drawOffScale(pitch, resonance?.score ?: lastScore ?: GridScale.CENTER_SCORE, measurer, background)
                 }
                 // Axis labels.
