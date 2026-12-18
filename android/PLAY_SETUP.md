@@ -86,6 +86,6 @@ The "contains native code, no debug symbols" warning is harmless: the only nativ
 ## Status (Nov 25 2026)
 - Internal testing: 0.3 (versionCode 3), installed and working on the Moto G Play.
 - Closed testing Alpha: 0.4 (versionCode 4, same code as 0.3), sent for review Nov 25 2026; approval still pending.
-- 0.5 (versionCode 5): iOS parity through build 57 (sick days, long breaks, PR 40 review fixes, results note, app lock and Remove animations). Internal testing since Dec 12 2026; sent for Alpha review the same day. Before that, the Alpha track was serving 0.3 (published Nov 27), with an empty draft left over.
+- 0.5 (versionCode 5): iOS parity through build 57 (sick days, long breaks, PR 40 review fixes, results note, app lock and Remove animations). Internal testing since Dec 12 2026; live on Alpha the same day (approved Dec 12, 11 PM). Before that, the Alpha track was serving 0.3 (published Nov 27), with an empty draft left over.
 - Alpha opt-in link: https://play.google.com/apps/testing/com.thermitehash.voicemapper (works only for accounts on the Alpha tester list or Google Group, and only once the review passes).
 - Still to check: whether testers are charged for the paid app; app pricing once the review passes.
