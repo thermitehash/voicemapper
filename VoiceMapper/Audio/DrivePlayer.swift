@@ -331,7 +331,13 @@ final class DrivePlayer {
 @MainActor
 private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
-    private var current: (utterance: AVSpeechUtterance, done: CheckedContinuation<Void, Never>)?
+    private var current: (id: UUID, done: CheckedContinuation<Void, Never>)?
+
+    /// A line with its own ID. Its memory address won't do: iOS reuses the
+    /// address straight away, so a skipped line would end the next one.
+    private final class Line: AVSpeechUtterance {
+        let id = UUID()
+    }
 
     override init() {
         super.init()
@@ -340,12 +346,12 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     func say(_ text: String) async {
         guard !Task.isCancelled else { return }
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = Line(string: text)
         utterance.voice = Self.voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.92
         utterance.postUtteranceDelay = 0.3
         await withCheckedContinuation { done in
-            current = (utterance, done)
+            current = (utterance.id, done)
             synthesizer.speak(utterance)
         }
     }
@@ -357,8 +363,8 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     /// `id` nil finishes whatever is current; otherwise only that utterance,
     /// so a late callback from a stopped line can't end the next one.
-    private func finish(_ id: ObjectIdentifier?) {
-        guard let current, id == nil || id == ObjectIdentifier(current.utterance) else { return }
+    private func finish(_ id: UUID?) {
+        guard let current, id == nil || id == current.id else { return }
         self.current = nil
         current.done.resume()
     }
@@ -377,12 +383,12 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
+        guard let id = (utterance as? Line)?.id else { return }
         Task { @MainActor in self.finish(id) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
+        guard let id = (utterance as? Line)?.id else { return }
         Task { @MainActor in self.finish(id) }
     }
 }

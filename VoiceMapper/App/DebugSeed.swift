@@ -48,6 +48,11 @@ enum DebugSeed {
             context.insert(ExerciseResult(date: t, exerciseID: "warmup", stage: d > 7 ? 1 : 2,
                                           passed: true, voicedSeconds: 60, strainAlerts: 0))
         }
+        // Done once on the phone, so Drive practice opens (docs/DRIVE_PRACTICE.md).
+        for id in ["hums", "slides", Exercise.coolDownID] {
+            context.insert(ExerciseResult(date: now - day, exerciseID: id, stage: 2,
+                                          passed: true, voicedSeconds: 60, strainAlerts: 0))
+        }
         try? context.save()
     }
 }
