@@ -788,6 +788,100 @@ func steps(of e: Exercise) -> [String] {
     expect(A.statusText(.trial(ends: end), calendar: calendar).contains("15"), "status names the last trial day (Jun 15)")
 }
 
+// MARK: - Drive practice
+
+@MainActor func testDrivePractice() {
+    typealias D = DrivePractice
+    let all = Set(Exercise.all.map(\.id))
+    func input(_ stage: Stage = .foundations, done: Set<String>? = nil, today: Set<String> = [], baseline: Double? = 130,
+               hold: Int? = 50, minutes: Int = 30) -> D.Input {
+        D.Input(stage: stage, donePhone: done ?? all, doneToday: today, baselineHz: baseline,
+                passedHoldMidi: hold, remainingMinutes: minutes, now: now)
+    }
+    func ids(_ s: D.Session) -> [String] { s.segments.compactMap(\.exerciseID) }
+
+    group("Drive practice: when it's offered")
+    expect(D.availability(input()) == .ready([.short, .full]), "both lengths with plenty of time left")
+    expect(D.availability(input(minutes: 9)) == .ready([.short]), "9 min left: short only")
+    expect(D.availability(input(minutes: 4)) == .capReached, "4 min left: not offered")
+    expect(D.availability(input(done: [Exercise.warmUpID])) == .needsPhoneFirst, "cool-down not done on the phone yet")
+    var i = input(); i.sick = true
+    expect(D.availability(i) == .sickDay, "off in sick day mode")
+    i = input(); i.resting = true
+    expect(D.availability(i) == .resting, "off during a strain rest")
+    i = input(); i.isOpen = false
+    expect(D.availability(i) == .locked, "follows the trial and unlock")
+    i = input(); i.easingIn = true
+    expect(D.availability(i) == .ready([.short]), "short only while easing back in")
+
+    group("Drive practice: sessions")
+    for stage in Stage.allCases {
+        for length in D.Length.allCases {
+            for (baseline, hold) in [(130.0 as Double?, 50 as Int?), (nil, nil)] {
+                let s = D.session(input(stage, baseline: baseline, hold: hold), length: length)
+                let what = "stage \(stage.rawValue), \(length.rawValue) min: \(ids(s)), \(Int(s.seconds)) s"
+                expect(s.seconds <= Double(length.rawValue) * 60, "fits its length; \(what)")
+                expect(s.segments.first == D.opening && ids(s).first == Exercise.warmUpID, "opens with safety line and warm-up; \(what)")
+                expect(ids(s).last == Exercise.coolDownID, "ends with the cool-down; \(what)")
+                expect(ids(s).count >= 3, "has at least one exercise; \(what)")
+                expect(Set(ids(s)).count == ids(s).count, "no repeats; \(what)")
+                expect(Set(ids(s)).isDisjoint(with: D.excluded), "nothing excluded; \(what)")
+                if stage.rawValue <= 3 { expect(Set(ids(s)).isDisjoint(with: D.reviewOnly), "resonance drills are review only; \(what)") }
+            }
+        }
+    }
+    let few = D.session(input(done: [Exercise.warmUpID, Exercise.coolDownID, "hums"]), length: .full)
+    expect(ids(few) == [Exercise.warmUpID, "hums", Exercise.coolDownID], "only what's been done on the phone: \(ids(few))")
+    expect(!D.canDrive(Exercise.holdID, input(hold: nil)), "no hold until one has been passed on the phone")
+    let again = D.session(input(today: ["hums"]), length: .short)
+    expect(ids(again).dropFirst().first != "hums", "done today goes last: \(ids(again))")
+
+    group("Drive practice: notes")
+    func tones(_ id: String, _ i: D.Input) -> [Int] {
+        (D.segment(for: id, i)?.cues ?? []).flatMap { cue -> [Int] in
+            switch cue {
+            case .tone(let m, _): [m]
+            case .glide(let m, _): m
+            default: []
+            }
+        }
+    }
+    expect(Set(tones(Exercise.holdID, input(hold: 52))) == [52], "holds the note already passed")
+    let mid = Note(frequency: 130).midi
+    let glide = tones("slides", input())
+    expect(glide.max()! - mid == mid - glide.min()!, "slides go as far down as up, whatever the goal: \(glide)")
+    expect(tones("slides", input(baseline: nil)).isEmpty, "no baseline: no example tones")
+    i = input(hold: 57); i.easingIn = true
+    expect(D.holdNote(i) == LongBreak.easedTarget(57, baselineHz: 130), "eased hold after a long break")
+
+    group("Drive practice: pausing and running over")
+    let cues: [D.Cue] = [.say("a"), .wait(5), .say("b"), .tone(midi: 50, seconds: 3), .wait(5)]
+    expect(D.resumeIndex(cues: cues, at: 1) == 0, "in a gap: back to its instruction")
+    expect(D.resumeIndex(cues: cues, at: 4) == 2, "after a tone: back to its instruction")
+    expect(D.resumeIndex(cues: cues, at: 2) == 2, "mid-instruction: says it again")
+    expect(D.resumeIndex(cues: [], at: 3) == 0, "no cues")
+    let full = D.session(input(.speech), length: .full)
+    let last = full.segments.count - 1
+    expect(D.next(after: 0, in: full, played: 10) == 1, "on schedule: next exercise")
+    expect(D.next(after: 1, in: full, played: full.limit) == last, "over time: straight to the cool-down")
+    expect(D.next(after: last, in: full, played: full.limit * 2) == last + 1, "after the cool-down: finished")
+
+    group("Drive practice: wording")
+    let segments = [D.opening, D.warmUp, D.coolDown] + Exercise.all.compactMap { D.segment(for: $0.id, input(.fineTuning)) }
+    expect(segments.count >= 10, "every drivable exercise has a script, got \(segments.count)")
+    var spoken = segments.map(\.title)
+    for s in segments {
+        for case .say(let text) in s.cues { spoken.append(text) }
+    }
+    spoken += [D.Availability.needsPhoneFirst, .sickDay, .resting, .capReached, .locked].compactMap(\.message)
+    // Passengers can hear and see it, and nothing may ask the driver to look.
+    let banned = try! NSRegularExpression(pattern: "\\b(goal|gender|female|male|femin\\w*|mascul\\w*|trans|woman|women|man|men|screen|score|watch|tap|yawn|close your eyes|[A-G]♯?[0-9])\\b", options: .caseInsensitive)
+    for text in spoken {
+        expect(banned.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) == nil, "not for the car: \(text)")
+    }
+    expect(D.opening.cues.contains { if case .say(let t) = $0 { t.contains("eyes on the road") } else { false } }, "says eyes on the road")
+}
+
 // MARK: - Main
 
 @main struct MappingTests {
@@ -805,6 +899,7 @@ func steps(of e: Exercise) -> [String] {
         testLongBreak()
         testRegionalSpelling()
         testAccess()
+        testDrivePractice()
         let r = Results.shared
         print("\n\(r.count - r.failures.count) of \(r.count) checks passed")
         for f in r.failures { print("FAIL \(f)") }

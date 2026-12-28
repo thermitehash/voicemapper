@@ -21,6 +21,16 @@ struct ExercisesView: View {
     @Query private var baselines: [Baseline]
     @State private var path = Self.initialPath
     @State private var checkingRecovery = false
+    @State private var showingDrive = Self.opensDrive
+
+    /// Debug builds accept `-debugDrive YES` to open Drive practice directly.
+    private static var opensDrive: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "debugDrive")
+        #else
+        false
+        #endif
+    }
 
     /// Debug builds accept `-debugExercise hold` (an exercise id) to open it directly.
     private static var initialPath: [Exercise] {
@@ -126,6 +136,16 @@ struct ExercisesView: View {
                 if !sick {
                     Section {
                         Button {
+                            showingDrive = true
+                        } label: {
+                            Label("Drive practice", systemImage: "car")
+                        }
+                    } footer: {
+                        Text("Hands-free, spoken exercises for the car. The microphone stays off.")
+                    }
+
+                    Section {
+                        Button {
                             SickDay.start()
                         } label: {
                             Label("Under the weather? Turn on sick day mode", systemImage: "cup.and.saucer")
@@ -152,6 +172,7 @@ struct ExercisesView: View {
             .navigationTitle("Exercises")
             .navigationDestination(for: Exercise.self) { ExerciseRunView(exercise: $0) }
             .sheet(isPresented: $checkingRecovery) { RecoveryCheckView() }
+            .sheet(isPresented: $showingDrive) { DrivePracticeView() }
         }
     }
 }

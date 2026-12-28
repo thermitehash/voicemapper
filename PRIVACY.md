@@ -12,6 +12,7 @@ VoiceMapper is a voice-training app. It is fully local: **nothing you do in the 
 ## What the app stores
 Only on your device, in the app's private storage:
 - summaries of your practice sessions (for example average pitch, time spent and grid positions, never audio),
+- on iPhone, how long you used Drive practice, which plays with the microphone off,
 - your baseline, goals, exercise results, strain-alert times and settings.
 
 - **iPhone:** this data is included in your phone's own iCloud or computer backup, like other apps' data, so it can move to a new iPhone. Those backups are controlled by you and Apple; the developer never receives them.
