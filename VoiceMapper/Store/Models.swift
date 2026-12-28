@@ -129,6 +129,21 @@ final class StrainEvent {
     init(date: Date) { self.date = date }
 }
 
+/// Time spent in Drive practice (docs/DRIVE_PRACTICE.md). The mic is off, so
+/// there's nothing else to keep. Counts towards the daily cap only: never
+/// towards a stage, History or the trends.
+@Model
+final class DriveSession {
+    var date: Date
+    /// Seconds playing, without pauses.
+    var seconds: Double
+
+    init(date: Date, seconds: Double) {
+        self.date = date
+        self.seconds = seconds
+    }
+}
+
 func median(_ values: [Double]) -> Double? {
     guard !values.isEmpty else { return nil }
     let s = values.sorted()

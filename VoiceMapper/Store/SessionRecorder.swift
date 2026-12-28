@@ -94,11 +94,19 @@ final class SessionRecorder {
                            sickSince: UserDefaults.standard.double(forKey: SickDay.sinceKey))
     }
 
-    /// Capture seconds in sessions saved since midnight.
+    /// Updates today's total after Drive practice. A no-op while capturing,
+    /// when the strain guard is already counting.
+    func refreshToday() {
+        if start == nil { strain.setToday(practicedToday()) }
+    }
+
+    /// Practice seconds since midnight: saved sessions plus Drive practice.
     private func practicedToday() -> Double {
         let midnight = Calendar.current.startOfDay(for: .now)
         let today = FetchDescriptor<PracticeSession>(predicate: #Predicate { $0.start >= midnight })
+        let drives = FetchDescriptor<DriveSession>(predicate: #Predicate { $0.date >= midnight })
         return ((try? context.fetch(today)) ?? []).reduce(0) { $0 + $1.duration }
+            + ((try? context.fetch(drives)) ?? []).reduce(0) { $0 + $1.seconds }
     }
 
     /// Saves the open session (if worth keeping). Also called when the app backgrounds.
@@ -169,6 +177,7 @@ final class SessionRecorder {
         try? context.delete(model: Baseline.self)
         try? context.delete(model: ExerciseResult.self)
         try? context.delete(model: StrainEvent.self)
+        try? context.delete(model: DriveSession.self)
         try? context.save()
         strain.stopForToday()
         strain.endRest()

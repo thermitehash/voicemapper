@@ -32,6 +32,9 @@ final class AudioEngine {
     }
     #endif
 
+    /// Called just before the mic starts, so Drive practice can stop first.
+    @ObservationIgnored var willCapture: (() -> Void)?
+
     private(set) var micPermission: MicPermission = .undetermined
     private(set) var isHearingYourself = false
     /// Mic capture for pitch analysis is on (the Listen button). Hear-yourself
@@ -209,6 +212,7 @@ final class AudioEngine {
     /// Starts the engine if needed. False if it couldn't (error set).
     private func ensureRunning() async -> Bool {
         guard await requestMicPermission() else { return false }
+        willCapture?()
         do {
             // Check the route only after the session is configured and active;
             // before that iOS may not report Bluetooth headphones.
@@ -231,7 +235,9 @@ final class AudioEngine {
     }
 
     private func stopIfIdle() {
-        if !isHearingYourself && !isListening { stop() }
+        // With no engine there's nothing to stop, and deactivating the shared
+        // session would cut off Drive practice.
+        if !isHearingYourself && !isListening && engine != nil { stop() }
     }
 
     private func configureSession() throws {
@@ -244,6 +250,14 @@ final class AudioEngine {
         try session.setPreferredSampleRate(48_000)
         try session.setPreferredIOBufferDuration(0.005)
         applyPreferredInput()
+    }
+
+    /// Puts the session category back after Drive practice, so the mic picker
+    /// lists every mic again. Doesn't activate anything.
+    func prepareIdleSession() {
+        guard engine == nil else { return }
+        try? configureSession()
+        refreshRoute()
     }
 
     private func start() throws {
@@ -489,7 +503,9 @@ final class AudioEngine {
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw.flatMap(AVAudioSession.InterruptionType.init) == .began else { return }
-            MainActor.assumeIsolated { self?.stop() }
+            MainActor.assumeIsolated {
+                if self?.engine != nil { self?.stop() }
+            }
         }
 
         // The engine stops itself when the hardware format changes (e.g. a new

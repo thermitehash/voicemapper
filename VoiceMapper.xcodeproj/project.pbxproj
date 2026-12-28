@@ -184,6 +184,7 @@
 				DEVELOPMENT_TEAM = R6PF4UF778;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "VoiceMapper-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = VoiceMapper;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "VoiceMapper can use Face ID to lock your voice practice data.";
@@ -215,6 +216,7 @@
 				DEVELOPMENT_TEAM = R6PF4UF778;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "VoiceMapper-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = VoiceMapper;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "VoiceMapper can use Face ID to lock your voice practice data.";

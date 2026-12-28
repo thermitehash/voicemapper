@@ -8,18 +8,24 @@ struct VoiceMapperApp: App {
     @State private var recorder: SessionRecorder
     @State private var strain: StrainGuard
     @State private var lock = AppLock()
-    @State private var purchases = Purchases()
+    @State private var purchases: Purchases
+    @State private var drive: DrivePlayer
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let container = try! ModelContainer(for: PracticeSession.self, GridCellCount.self, Baseline.self,
-                                               ExerciseResult.self, StrainEvent.self)
+                                               ExerciseResult.self, StrainEvent.self, DriveSession.self)
         let audio = AudioEngine()
         self.container = container
         _audio = State(initialValue: audio)
         let strain = StrainGuard()
         _strain = State(initialValue: strain)
-        _recorder = State(initialValue: SessionRecorder(audio: audio, context: container.mainContext, strain: strain))
+        let recorder = SessionRecorder(audio: audio, context: container.mainContext, strain: strain)
+        _recorder = State(initialValue: recorder)
+        let purchases = Purchases()
+        _purchases = State(initialValue: purchases)
+        _drive = State(initialValue: DrivePlayer(audio: audio, strain: strain, recorder: recorder,
+                                                 purchases: purchases, context: container.mainContext))
     }
 
     var body: some Scene {
@@ -30,6 +36,7 @@ struct VoiceMapperApp: App {
                 .environment(recorder)
                 .environment(lock)
                 .environment(purchases)
+                .environment(drive)
                 .task { await purchases.refresh() }
                 .task {
                     #if DEBUG

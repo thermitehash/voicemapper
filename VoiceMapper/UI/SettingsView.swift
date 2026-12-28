@@ -6,6 +6,7 @@ import SwiftData
 struct SettingsView: View {
     @Environment(AudioEngine.self) private var audio
     @Environment(SessionRecorder.self) private var recorder
+    @Environment(DrivePlayer.self) private var drive
     @Environment(AppLock.self) private var lock
     @Environment(Purchases.self) private var purchases
     @Query private var baselines: [Baseline]
@@ -155,6 +156,7 @@ struct SettingsView: View {
     }
 
     private func deleteAll() async {
+        drive.stop()
         await audio.setHearYourself(false)
         await audio.setListening(false)
         recorder.deleteAll()
