@@ -1,4 +1,4 @@
-# Drive practice (S22, iOS only)
+# Drive practice (S23, iOS only)
 
 > **Status:** built on `claude/project-thread-xfjl5l`, not merged (Heather's call, December 28, 2026). Needs a test in a real car.
 
